@@ -85,17 +85,57 @@ class RepackTransform:
 
     def __call__(self, data: DataDict) -> DataDict:
         flat = _flatten(data)
+        missing = object()
 
         def walk(node: Any) -> Any:
             if isinstance(node, Mapping):
-                return {k: walk(v) for k, v in node.items()}
+                out = {}
+                for key, value in node.items():
+                    selected = walk(value)
+                    if selected is not missing:
+                        out[key] = selected
+                return out
+            if isinstance(node, OptionalKey):
+                return flat.get(node.key, missing)
             if not isinstance(node, str):
-                raise TypeError(f"RepackTransform leaves must be str, got {type(node)}")
+                raise TypeError(
+                    "RepackTransform leaves must be str or OptionalKey, "
+                    f"got {type(node)}"
+                )
             if node not in flat:
                 raise KeyError(f"Missing key {node!r} in sample. Available: {sorted(flat)}")
             return flat[node]
 
         return walk(self.structure)
+
+
+@dataclasses.dataclass(frozen=True)
+class OptionalKey:
+    """Optional flattened source key; omitted when absent from a sample."""
+
+    key: str
+
+
+@dataclasses.dataclass(frozen=True)
+class ThermalFieldDefaults:
+    """Fill a zero thermal history when a dataset has no thermal sensors."""
+
+    window_size: int
+    signal_dim: int
+
+    def __call__(self, data: DataDict) -> DataDict:
+        out = dict(data)
+        if "thermal_window" not in out:
+            out["thermal_window"] = np.zeros(
+                (self.window_size, self.signal_dim),
+                dtype=np.float32,
+            )
+        if "thermal_window_time_mask" not in out:
+            out["thermal_window_time_mask"] = np.zeros(
+                (self.window_size,),
+                dtype=bool,
+            )
+        return out
 
 
 @dataclasses.dataclass(frozen=True)
@@ -358,6 +398,13 @@ class DataConfig:
     # Required for TokenizePrompt — local path to paligemma_tokenizer.model.
     tokenizer_path: str | pathlib.Path | None = None
 
+    # Optional thermal contact history. Set both to enable thermal fields.
+    # When the source dataset has no thermal features, a zero window with an
+    # all-False mask is supplied so thermal-enabled and plain Pi0.5 configs can
+    # share the same loader.
+    thermal_window_size: int | None = None
+    thermal_signal_dim: int = 12
+
     def __post_init__(self) -> None:
         if self.asset_id is None:
             self.asset_id = self.repo_id
@@ -488,6 +535,18 @@ def _batch_to_observation(batch: DataDict) -> tuple[Observation, torch.Tensor]:
         else None
     )
     actions = torch.from_numpy(np.ascontiguousarray(batch["actions"])).to(torch.float32)
+    thermal_window = (
+        torch.from_numpy(np.ascontiguousarray(batch["thermal_window"])).to(torch.float32)
+        if "thermal_window" in batch
+        else None
+    )
+    thermal_window_time_mask = (
+        torch.from_numpy(
+            np.ascontiguousarray(batch["thermal_window_time_mask"])
+        ).to(torch.bool)
+        if "thermal_window_time_mask" in batch
+        else None
+    )
 
     obs = Observation(
         images=images,
@@ -497,6 +556,8 @@ def _batch_to_observation(batch: DataDict) -> tuple[Observation, torch.Tensor]:
         tokenized_prompt_mask=tokens_mask,
         token_ar_mask=ar_mask,
         token_loss_mask=loss_mask,
+        thermal_window=thermal_window,
+        thermal_window_time_mask=thermal_window_time_mask,
     )
     return obs, actions
 
@@ -575,6 +636,13 @@ def create_data_loader(
     if data_config.default_prompt is not None:
         transforms.append(InjectDefaultPrompt(data_config.default_prompt))
     transforms.extend(data_config.data_transforms)
+    if data_config.thermal_window_size is not None:
+        transforms.append(
+            ThermalFieldDefaults(
+                data_config.thermal_window_size,
+                data_config.thermal_signal_dim,
+            )
+        )
     transforms.append(Normalize(norm_stats, use_quantiles=data_config.use_quantile_norm))
     transforms.append(NormalizeImages())
     transforms.append(ResizeImages(*IMAGE_RESOLUTION))

@@ -1,6 +1,6 @@
 """把 thermal-encoder-v3 扩展成空间热觉预训练数据。
 
-输出 ``thermal-spatial-v2``：保留原 26 帧热触觉窗口，并补充每个窗口末端的
+输出 ``thermal-spatial-v2``：保留原 25 帧热触觉窗口，并补充每个窗口末端的
 左右指垫位置/法向、接触区域、四个热区的 base 坐标查询点和真实温度。
 """
 
@@ -32,8 +32,8 @@ FORMAT_README = """# Spatial Thermal Pretraining Dataset
 格式：`thermal-spatial-v2`。每个 split 一个 HDF5。
 
 ```text
-features             [N,26,12] float32  热触觉窗口
-mask                 [N,26]    bool     窗口时间 mask
+features             [N,25,12] float32  热触觉窗口
+mask                 [N,25]    bool     窗口时间 mask
 positions            [N,2,3]   float32  左右指垫中心，base 系
 normals              [N,2,3]   float32  左右指垫内法向，base 系
 query_xyz            [N,4,3]   float32  四个热区查询点，base 系

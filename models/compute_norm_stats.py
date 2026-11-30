@@ -35,7 +35,9 @@ import lerobot.datasets.lerobot_dataset as lerobot_dataset
 
 from data.data_loader import (
     DataConfig,
+    OptionalKey,
     RepackTransform,
+    ThermalFieldDefaults,
     TransformFn,
 )
 from utils.normalize import RunningStats, save as save_norm_stats
@@ -117,6 +119,13 @@ def _build_dataset(data_config: DataConfig, action_horizon: int) -> _StatsDatase
     # Prompts are not needed for state/action stats, so we skip prompt_from_task
     # and InjectDefaultPrompt here.
     transforms: list[TransformFn] = [*data_config.repack_transforms, *data_config.data_transforms]
+    if data_config.thermal_window_size is not None:
+        transforms.append(
+            ThermalFieldDefaults(
+                data_config.thermal_window_size,
+                data_config.thermal_signal_dim,
+            )
+        )
     return _StatsDataset(base, transforms)
 
 
@@ -147,6 +156,8 @@ class Args:
     num_workers: int = 4
     max_frames: int | None = None
     seed: int = 0
+    thermal_window_size: int = 25
+    thermal_signal_dim: int = 12
 
 
 def main(args: Args) -> None:
@@ -160,16 +171,26 @@ def main(args: Args) -> None:
         asset_id=args.asset_id,
         action_sequence_keys=("action",),
         video_backend="pyav",
+        thermal_window_size=(
+            args.thermal_window_size if args.thermal_window_size > 0 else None
+        ),
+        thermal_signal_dim=args.thermal_signal_dim,
         repack_transforms=(
             RepackTransform({
                 "state": "observation.state",
                 "actions": "action",
+                "thermal_window": OptionalKey("observation.thermal_window"),
+                "thermal_window_time_mask": OptionalKey(
+                    "observation.thermal_window_time_mask"
+                ),
             }),
         ),
     )
 
     dataset = _build_dataset(data_config, args.action_horizon)
     keys = ["state", "actions"]
+    if args.thermal_window_size > 0:
+        keys.extend(["thermal_window", "thermal_window_time_mask"])
     logger.info(f"Dataset size: {len(dataset)} samples")
 
     if args.max_frames is not None and args.max_frames < len(dataset):
@@ -204,12 +225,27 @@ def main(args: Args) -> None:
     seen = 0
     for batch in tqdm.tqdm(loader, total=num_batches, desc="Computing stats"):
         for key in keys:
-            stats[key].update(np.asarray(batch[key], dtype=np.float32))
+            if key == "thermal_window_time_mask":
+                continue
+            values = np.asarray(batch[key], dtype=np.float32)
+            if key == "thermal_window":
+                mask = np.asarray(
+                    batch["thermal_window_time_mask"],
+                    dtype=bool,
+                )
+                values = values[mask]
+                if values.size == 0:
+                    continue
+            stats[key].update(values)
         seen += 1
         if seen >= num_batches:
             break
 
-    norm_stats = {key: stat.get_statistics() for key, stat in stats.items()}
+    norm_stats = {
+        key: stat.get_statistics()
+        for key, stat in stats.items()
+        if key != "thermal_window_time_mask"
+    }
 
     output_path = pathlib.Path(args.output_dir) / args.asset_id
     logger.info(f"Writing stats to: {output_path / 'norm_stats.json'}")

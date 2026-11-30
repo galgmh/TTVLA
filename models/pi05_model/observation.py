@@ -50,3 +50,5 @@ class Observation:
     tokenized_prompt_mask: torch.Tensor
     token_ar_mask: torch.Tensor | None = None
     token_loss_mask: torch.Tensor | None = None
+    thermal_window: torch.Tensor | None = None
+    thermal_window_time_mask: torch.Tensor | None = None

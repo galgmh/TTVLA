@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from data.data_loader import DataConfig, RepackTransform
+from data.data_loader import DataConfig, OptionalKey, RepackTransform
 from finetune_new import TrainConfig
 from pi05_model.config import Pi0Config
 from pi05_model.lora import LoRATrainingConfig
@@ -52,6 +52,10 @@ DATA_CONFIG = DataConfig(
                 "state": "observation.state",
                 "actions": "action",
                 "task_index": "task_index",
+                "thermal_window": OptionalKey("observation.thermal_window"),
+                "thermal_window_time_mask": OptionalKey(
+                    "observation.thermal_window_time_mask"
+                ),
             }
         ),
     ),
@@ -62,6 +66,31 @@ DATA_CONFIG = DataConfig(
     tokenizer_path=str(
         "/root/autodl-tmp/openpi-cache/big_vision/paligemma_tokenizer.model"
     ),
+    thermal_window_size=25,
+    thermal_signal_dim=12,
+)
+
+LIFT_MIX_DATA_CONFIG = dataclasses.replace(
+    DATA_CONFIG,
+    repo_id="local/lift_mix",
+    local_root="/home/ca/TTVLA/datasets/lerobot/lift_mix",
+    asset_id="lift_mix_norm_stats",
+    norm_stats_dir="/home/ca/TTVLA/assets/lift_mix_norm_stats",
+    repack_transforms=(
+        RepackTransform(
+            {
+                "images": {
+                    "base_0_rgb": "observation.images.up",
+                    "left_wrist_0_rgb": "observation.images.side",
+                },
+                "state": "observation.state",
+                "actions": "action",
+                "task_index": "task_index",
+            }
+        ),
+    ),
+    tokenizer_path="/home/ca/.cache/openpi/big_vision/paligemma_tokenizer.model",
+    thermal_window_size=None,
 )
 
 MODEL_CONFIG = Pi0Config(pi05=True)
@@ -122,6 +151,14 @@ LORA_FINETUNE = dataclasses.replace(
         train_vision_encoder=False,
         train_non_lora_layers=True,
     ),
+)
+
+LIFT_MIX_LORA_TRAIN = dataclasses.replace(
+    LORA_FINETUNE,
+    exp_name="lift_mix_lora",
+    run_dir="/home/ca/TTVLA/runs",
+    pytorch_weight_path="/home/ca/ckpt",
+    wandb_enabled=False,
 )
 
 
@@ -199,6 +236,11 @@ ALLCONFIGS = {
         "data_config": DATA_CONFIG,
         "model_config": MODEL_CONFIG,
         "train_config": LORA_FINETUNE,
+    },
+    "lift_mix_lora": {
+        "data_config": LIFT_MIX_DATA_CONFIG,
+        "model_config": MODEL_CONFIG,
+        "train_config": LIFT_MIX_LORA_TRAIN,
     },
     "libero_object_lora": {
         "data_config": LIBERO_OBJECT_DATA_CONFIG,

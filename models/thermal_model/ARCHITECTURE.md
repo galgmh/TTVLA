@@ -218,7 +218,7 @@ spatial latent [B,M,D]
 sim ThermalContact HDF5
   -> thermal_model/preprocessing.py
   -> 12 通道窗口
-  -> 51 帧组 / 每组 25 个长度 26 的窗口
+  -> 51 帧组 / 每组 25 个长度 25 的窗口
   -> thermal_model/data/loader.py
   -> thermal_model/encoder_pretraining
   -> contact / memory / spatial / prefix

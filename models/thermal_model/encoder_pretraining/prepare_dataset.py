@@ -1,7 +1,7 @@
 """把 ThermalContact episode 派生成固定长度的热编码器训练数据。
 
-每个 episode 产生 4 个接触组和 4 个非接触组。每组连续 51 帧，即 50 Hz
-下的 1 s；每组从起点 0..24 切出 25 个长度为 26 的真实窗口。所有窗口都
+每个 episode 产生 4 个接触组和 4 个非接触组。每组连续 51 帧，即 100 Hz
+下的 0.51 s；每组从起点 0..24 切出 25 个长度为 25 的真实窗口。所有窗口都
 直接来自源数据，不补零，因此 ``mask`` 全为 True。
 """
 
@@ -30,7 +30,7 @@ from sim.config import REPO_ROOT, load_yaml  # noqa: E402
 FORMAT = "thermal-encoder-v3"
 SPLITS = ("train", "validation", "test")
 GROUP_FRAMES = 51
-WINDOW_LENGTH = 26
+WINDOW_LENGTH = 25
 WINDOWS_PER_GROUP = 25
 CONTACT_GROUPS_PER_EPISODE = 4
 NONCONTACT_GROUPS_PER_EPISODE = 4
@@ -44,8 +44,8 @@ FORMAT_README = """# Thermal Encoder Dataset v3
 字段相同：
 
 ```text
-features                    [N,26,12] float32  未归一化热触觉窗口
-mask                        [N,26]    bool     全部为 True，窗口无 padding
+features                    [N,25,12] float32  未归一化热触觉窗口
+mask                        [N,25]    bool     全部为 True，窗口无 padding
 temperature                 [N]       float32  窗口末端接触 link 温度
 contact_valid               [N]       bool     窗口末端是否存在有效接触
 sample_kind                 [N]       uint8    0非接触/1纯接触/2混合接触

@@ -18,7 +18,7 @@ class ThermalPi0Config:
 
     # 在线输入只有当前滑动窗口[B,L,C]；K只是内部完成接触token的容量。
     memory_size: int = 8
-    window_size: int = 26
+    window_size: int = 25
     signal_dim: int = 12
 
     # 在线接触事件滞回。一次持续接触只在结束时向MemoryBank写入一次。

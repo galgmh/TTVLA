@@ -136,6 +136,12 @@ def preprocess_observation_pytorch(
         tokenized_prompt_mask=observation.tokenized_prompt_mask,
         token_ar_mask=getattr(observation, "token_ar_mask", None),
         token_loss_mask=getattr(observation, "token_loss_mask", None),
+        thermal_window=getattr(observation, "thermal_window", None),
+        thermal_window_time_mask=getattr(
+            observation,
+            "thermal_window_time_mask",
+            None,
+        ),
     )
 
 
