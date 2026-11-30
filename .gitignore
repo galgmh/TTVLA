@@ -8,7 +8,7 @@ dist/
 .pytest_cache/
 
 # 数据集与运行输出不入库
-datasets/*
+datasets/hdf5/*
 !datasets/README.md
 !datasets/export_hdf5_mp4.py
 *.hdf5

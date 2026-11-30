@@ -91,7 +91,7 @@ sim/configs + sim/assets
 
 [model_env.py](/home/ca/TTVLA/sim/model_env.py:1) 把动作作用到当前 TCP 位姿，
 通过 IK 控制机械臂，并把 7 个关节角和夹爪宽度组成 8 维 state。它同时维护
-模型所需的 26 帧、12 通道热触觉窗口：
+模型所需的 25 帧、12 通道热触觉窗口：
 
 ```python
 env = GenesisModelEnv(
@@ -295,7 +295,7 @@ PYTHONPATH=models python -m thermal_model.encoder_pretraining.prepare_dataset \
 ```
 
 90 个 episode 会生成 360 个接触组和 360 个非接触组。每组 51 帧
-（50 Hz 下 1 s），从组内切出 25 个长度为 26 的窗口，共 18000 个窗口。
+（100 Hz 下 0.51 s），从组内切出 25 个长度为 25 的窗口，共 18000 个窗口。
 所有窗口均为真实采样，`mask` 全为 True；非接触组只训练接触有效性。
 
 训练：

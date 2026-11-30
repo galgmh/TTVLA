@@ -68,6 +68,18 @@ The converter is tested with LeRobot 0.4.4 and uses
 `lerobot.datasets.lerobot_dataset.LeRobotDataset`. It does not enforce an
 exact installed version at runtime.
 
+When thermal fields are present, the converter aligns the 100 Hz tactile
+stream to each 20 Hz control frame and stores a 25-frame window
+(`0.25 s`) with 12 channels:
+
+```text
+observation.thermal_window              [25, 12] float32
+observation.thermal_window_time_mask    [25]     bool
+```
+
+Only the first frames of an episode can be left-padded; those positions have
+`mask=False`. All later frames have a full 25-frame history and `mask=True`.
+
 For `data_loader.py`, set:
 
 ```python
