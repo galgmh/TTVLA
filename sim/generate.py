@@ -1,10 +1,10 @@
 """Unified command-line entry point for all simulator data generation.
 
-Example::
+Example:
 
     python -m sim.generate \
-      --task sim/configs/tasks/lift_with_cup_wall.yaml \
-      --split train --start 0 --num_per_ins 100 --out datasets/
+      --task sim/configs/tasks/lift.yaml \
+      --split train --out datasets/
 """
 
 from __future__ import annotations
@@ -13,15 +13,14 @@ import argparse
 from pathlib import Path
 import time
 
-from sim.config import REPO_ROOT, load_dataset_config, load_task_config
-from sim.generation.direct_grasp import generate_direct_grasp
-from sim.generation.thermal_grasp import generate_thermal_grasp
+from sim.config import REPO_ROOT, load_task_variants
+from sim.generation.lift import generate_lift
+from sim.generation.lift_thermal import generate_lift_thermal
 
-PRESET_BY_GOAL = {
-    "cup_wall": "sim/generation/presets/lift.yaml",
-    "handle": "sim/generation/presets/lift.yaml",
-    "cup_rim": "sim/generation/presets/lift.yaml",
-    "thermally_safe": "sim/generation/presets/thermal_lift.yaml",
+
+GENERATORS = {
+    "lift": generate_lift,
+    "lift_thermal": generate_lift_thermal,
 }
 
 
@@ -29,15 +28,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="统一生成 Genesis 专家示范 HDF5")
     parser.add_argument("--task", required=True, help="任务 YAML")
     parser.add_argument("--split", required=True, help="train/validation/test")
-    parser.add_argument("--start", type=int, default=0, help="每条 instruction 的起始轨迹编号")
     parser.add_argument(
-        "--num_per_ins", type=int, required=True,
-        help="每条 instruction 生成的 episode 数量",
+        "--start",
+        type=int,
+        default=0,
+        help="整个 task 的第一个 episode 编号",
     )
     parser.add_argument("--out", required=True, help="输出根目录")
-    parser.add_argument("--seed", type=int, default=None, help="覆盖生成预设随机种子")
     parser.add_argument("--skip-existing", action="store_true")
-    parser.add_argument("--max-attempts-per-episode", type=int, default=20)
     return parser
 
 
@@ -52,62 +50,68 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.start < 0:
         raise SystemExit("--start 必须 >= 0")
-    if args.num_per_ins < 1:
-        raise SystemExit("--num_per_ins 必须 >= 1")
     if not args.split.strip():
         raise SystemExit("--split 不能为空")
 
-    task = load_task_config(args.task)
-    goal = str(task["success"]["required_grasp_region"])
+    variants = load_task_variants(args.task)
+    if not variants:
+        raise SystemExit("task contains no scene/object variants")
+    task_id = str(variants[0].task_config["task_id"])
     try:
-        preset_path = PRESET_BY_GOAL[goal]
+        generator = GENERATORS[task_id]
     except KeyError as exc:
-        raise SystemExit(f"任务 {task['task_id']} 没有注册生成管线：{goal}") from exc
-    preset = load_dataset_config(preset_path)
-    out_dir = _output_directory(args.out, str(task["task_id"]), args.split)
-
-    instructions = list(task["instructions"])
-    print(f"任务：{task['task_id']}，{len(instructions)} 条 instruction")
-    print(f"场景：{task['scene_id']}")
-    print(
-        f"每条范围：{args.split}[{args.start}:{args.start + args.num_per_ins}]，"
-        f"总计 {len(instructions) * args.num_per_ins} 集"
-    )
+        raise SystemExit(
+            f"unsupported task_id {task_id!r}; available: {sorted(GENERATORS)}"
+        ) from exc
+    out_dir = _output_directory(args.out, task_id, args.split)
+    total_episodes = sum(variant.count for variant in variants)
+    print(f"任务：{task_id}，{len(variants)} 个 scene/object 组合")
+    print(f"需要构造：{total_episodes} 个 episode")
     print(f"输出：{out_dir}")
     started_at = time.time()
 
     summary = {"written": 0, "skipped": 0, "discarded": 0}
-    for instruction_index, instruction in enumerate(instructions):
-        episode_task = {
-            **task,
-            "instruction": str(instruction),
-            "instruction_index": int(instruction_index),
-        }
-        print(f"instruction[{instruction_index}]: {instruction}")
-        common = dict(
-            task=episode_task,
-            dataset=preset,
-            split=args.split,
-            start=args.start,
-            count=args.num_per_ins,
-            instruction_index=instruction_index,
-            out_dir=out_dir,
-            seed=args.seed,
-            skip_existing=args.skip_existing,
+    task_episode_index = args.start
+    for variant in variants:
+        task = variant.task_config
+        instructions = list(task["instructions"])
+        base_count, remainder = divmod(variant.count, len(instructions))
+        variant_sample_index = args.start
+        print(
+            f"\nvariant={variant.variant_id} "
+            f"scene={variant.scene_template.source_path} "
+            f"objects={[(role, path.name) for role, path in variant.scene_template.object_paths]} "
+            f"episodes={variant.count}"
         )
-        if goal == "thermally_safe":
-            result = generate_thermal_grasp(
-                **common,
-                max_attempts_per_episode=args.max_attempts_per_episode,
+        for instruction_index, instruction in enumerate(instructions):
+            count = base_count + int(instruction_index < remainder)
+            if count == 0:
+                continue
+            episode_task = {
+                **task,
+                "instruction": str(instruction),
+                "instruction_index": int(instruction_index),
+            }
+            common = dict(
+                task=episode_task,
+                scene_template=variant.scene_template,
+                split=args.split,
+                start=task_episode_index,
+                sample_start=variant_sample_index,
+                count=count,
+                out_dir=out_dir,
+                skip_existing=args.skip_existing,
             )
-        else:
-            result = generate_direct_grasp(**common)
-        for key in summary:
-            summary[key] += result[key]
+            result = generator(**common)
+            for key in summary:
+                summary[key] += result[key]
+            task_episode_index += count
+            variant_sample_index += count
 
     print(
         f"完成：写出 {summary['written']}，跳过 {summary['skipped']}，"
-        f"丢弃失败 {summary['discarded']}，用时 {time.time() - started_at:.1f}s"
+        f"失败已保存(_false) {summary['discarded']}，"
+        f"用时 {time.time() - started_at:.1f}s"
     )
     return 0
 

@@ -1,7 +1,7 @@
 """热区与 link 的映射。
 
-资产清单（``sim/assets/cup_4link/manifest.yaml``）是*唯一*真源：区域顺序、
-区域对应的 link 名、区域 z 边界都来自清单，代码里不写死任何 link 名。
+目标物体的 manifest 是*唯一*真源：区域顺序、区域对应的 link 名、区域
+z 边界都来自清单，代码里不写死任何 link 名或热区数量。
 
 ``ThermalRegionRuntime`` 把清单解析成运行时可用的表：
 
@@ -34,7 +34,7 @@ class ThermalRegion:
 
 @dataclass(frozen=True)
 class ThermalRegionRuntime:
-    """四个热区的有序表（顺序 = 清单的 ``region_order``）。"""
+    """有序热区表（顺序 = 清单的 ``region_order``）。"""
 
     regions: tuple[ThermalRegion, ...]
     order: tuple[str, ...]
@@ -68,7 +68,7 @@ class ThermalRegionRuntime:
 
     @property
     def global_link_indices(self) -> np.ndarray:
-        """``link_temps`` 的列号向量，形状 (4,)。"""
+        """``link_temps`` 的列号向量，长度等于热区数量。"""
         return np.asarray([r.global_link_idx for r in self.regions], dtype=np.int64)
 
     @property
@@ -77,7 +77,7 @@ class ThermalRegionRuntime:
 
     # ------------------------------------------------------------ link -> 区域
     def region_of_link(self, global_link_idx: int) -> int:
-        """场景级 link 下标 -> region_id；不属于杯子的 link 返回 -1。"""
+        """场景级 link 下标 -> region_id；不属于热区的 link 返回 -1。"""
         for region in self.regions:
             if region.global_link_idx == int(global_link_idx):
                 return region.region_id
@@ -96,26 +96,33 @@ class ThermalRegionRuntime:
         return out
 
 
+def region_order(regions: ThermalRegionRuntime) -> tuple[str, ...]:
+    """Return the runtime region order from the target manifest."""
+    return regions.order
+
+
 def resolve_thermal_regions(entity: Any, object_cfg: dict[str, Any]) -> ThermalRegionRuntime:
     """按清单把实体 link 解析成热区表。
 
-    要求实体恰好包含清单列出的四个 link（``merge_fixed_links=False`` 下
-    四段杯子就是四个 link），否则立刻报错——静默错配会让温度读数和接触
-    归属整体错位。
+    实体可以包含额外机械 link；只有清单列出的热区 link 会进入运行时映射。
+    缺少任一热区 link 或映射重复时立即报错。
     """
     order: Sequence[str] = object_cfg["region_order"]
     links = object_cfg["region_links"]
     spans = object_cfg["region_z_spans"]
+    if not order:
+        raise ValueError("region_order must contain at least one region")
 
     by_name: dict[str, Any] = {}
     for link in entity.links:
         by_name[str(link.name)] = link
     missing = [links[name] for name in order if links[name] not in by_name]
     if missing:
-        raise ValueError(f"杯子实体缺少 link：{missing}（实际 link：{sorted(by_name)}）")
-    if len(by_name) != len(order):
+        raise ValueError(f"目标物体缺少热区 link：{missing}（实际 link：{sorted(by_name)}）")
+    mapped = [links[name] for name in order]
+    if len(set(mapped)) != len(mapped):
         raise ValueError(
-            f"杯子实体应有 {len(order)} 个 link，实际 {len(by_name)} 个：{sorted(by_name)}"
+            f"热区 link 映射存在重复：{links}"
         )
 
     regions = []
@@ -157,4 +164,9 @@ def _link_position(entity: Any, link_name: str) -> int:
     raise ValueError(f"link {link_name} 不在 entity.links 中")
 
 
-__all__ = ["ThermalRegion", "ThermalRegionRuntime", "resolve_thermal_regions"]
+__all__ = [
+    "ThermalRegion",
+    "ThermalRegionRuntime",
+    "region_order",
+    "resolve_thermal_regions",
+]

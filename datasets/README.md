@@ -6,10 +6,10 @@ Convert raw thermal HDF5 episodes into the LeRobot v3 layout read by
 Install the fixed conversion dependency in the active environment:
 
 ```bash
-python -m pip install "lerobot==0.4.3"
+python -m pip install "lerobot==0.4.4"
 ```
 
-LeRobot 0.4.3 has no `[dataset]` extra; the package itself installs the dataset
+LeRobot 0.4.4 has no `[dataset]` extra; the package itself installs the dataset
 dependencies used by this converter.
 
 Conversion accepts one or more source directories, an output directory, and a
@@ -64,8 +64,9 @@ python datasets/convert_hdf5_to_lerobot.py \
   --overwrite
 ```
 
-The converter requires exactly LeRobot 0.4.3 and uses
-`lerobot.datasets.lerobot_dataset.LeRobotDataset`.
+The converter is tested with LeRobot 0.4.4 and uses
+`lerobot.datasets.lerobot_dataset.LeRobotDataset`. It does not enforce an
+exact installed version at runtime.
 
 For `data_loader.py`, set:
 

@@ -1,0 +1,21 @@
+task_id: lift
+seed: 20261124
+scene_config: 
+  path:
+    - sim/configs/scene/cup_on_table.yaml
+  num: [1]
+instructions:
+  - "Grasp the cup by its rim and lift it"
+
+success:
+  min_lift_height_m: 0.10
+
+expert:
+  rim_region: upper
+  rim_offset_m: 0.0
+  rim_depth_below_top_m: 0.030
+  rim_xy_jitter_m: 0.0015
+  pre_dist_m: 0.08
+  grasp_width_m: 0.058
+  approach_speed_m_per_s: 0.15
+  handle_clearance_rad: 0.35

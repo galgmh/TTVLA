@@ -1,133 +1,90 @@
-"""单集规格（EpisodeSpec）：采样结果的不可变快照。
-
-一集 = 一次单区域受控触碰。规格在采样时一次性算好，之后只读：场景复位、
-控制器、记录器都从同一份规格取值，任何模块都不再自己抽随机数，因此同一
-(random_seed, split, index) 必然复现同一集。
-
-规格里的字段分三类：
-
-* 仿真输入 —— 杯子位姿抖动、四段 link 温度、指尖初始温度、传感器参数、
-  探测点（作者坐标系下的位置与接近方向）与接触质量；
-* 标签口径 —— 目标区域；
-* 记录用元数据 —— 数据集版本、划分、随机种子等。
-
-模型输入只来自传感器序列；``target_region`` / ``link_temps_c`` / τ 等
-都是特权信息，绝不进入编码器。
-"""
+"""Immutable parameters for one generated lift episode."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
+
 
 @dataclass(frozen=True)
 class EpisodeSpec:
-    """一集的全部输入与元数据（不可变）。"""
+    """All randomized inputs for one lift expert episode."""
 
-    # ---- 身份与追溯
     episode_id: str
-    dataset_version: str
     split: str
     random_seed: int
-    # 区域顺序（= 资产清单 region_order，也是 link_temp 的列顺序）。
     region_order: tuple[str, ...]
+    target_region: int
 
-    # ---- 采样标签
-    target_region: int  # 0..3；混杂接触集为 -1
-    mixed: bool
-    regime: str  # case_1 … case_5（四段温度情景）
-    finger_mode: str  # ambient / history
+    link_temps_c: tuple[float, ...]
+    fingertip_temps_c: tuple[float, float]
 
-    # ---- 仿真输入：温度
-    link_temps_c: tuple[float, ...]  # 按 region_order 的四段温度
-    fingertip_temps_c: tuple[float, float]  # (左, 右)
-
-    # ---- 仿真输入：接触质量
-    contact_quality: str  # stable / brief / failed
-    contact_hold_s: float  # 稳定接触的保持时长；failed 为 0
-
-    # ---- 仿真输入：传感器非理想性
     sensor_rc_s: float
     sensor_noise_c: float
     sensor_bias_c: float
     sensor_quantization_c: float
 
-    # ---- 仿真输入：探测点（杯子作者坐标系）
     probe_pos: tuple[float, float, float]
     probe_tool_dir: tuple[float, float, float]
     probe_finger_dir: tuple[float, float, float]
     probe_pre_dist: float
 
-    # ---- 仿真输入：杯子摆放抖动（相对槽位）
-    cup_xy_jitter_m: tuple[float, float]
-    cup_yaw_jitter_rad: float
+    target_xy_jitter_m: tuple[float, float]
+    target_yaw_jitter_rad: float
+    support_xy_jitter_m: tuple[float, float]
+    support_yaw_jitter_rad: float
 
-    # ---- 记录用：材质参数（有序元组，保证可哈希/不可变）
+    light_direction: tuple[float, float, float]
+    light_color: tuple[float, float, float]
+    light_intensity: float
+    point_light_position: tuple[float, float, float]
+    point_light_color: tuple[float, float, float]
+    point_light_intensity: float
+    ambient_light: tuple[float, float, float]
+    background_color: tuple[float, float, float]
+
     material_parameters: tuple[tuple[str, float], ...] = field(default_factory=tuple)
-
-    # ---- 多接触 episode（空元组表示旧的单接触规格）
     instruction: str = ""
-    contact_order: tuple[int, ...] = field(default_factory=tuple)
-    contact_hold_s_by_region: tuple[float, ...] = field(default_factory=tuple)
-    probe_positions: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
-    probe_tool_dirs: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
-    probe_finger_dirs: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
-        if len(self.region_order) != 4:
-            raise ValueError(f"region_order 必须是 4 项，实为 {self.region_order}")
-        if len(self.link_temps_c) != 4:
-            raise ValueError(f"link_temps_c 必须是 4 项，实为 {self.link_temps_c}")
-        if not -2 <= int(self.target_region) < 4:
-            raise ValueError(f"target_region 必须在 [-2, 3]，实为 {self.target_region}")
-        if int(self.target_region) == -1 and not self.mixed:
-            raise ValueError("target_region == -1 专用于 mixed contact")
-        if int(self.target_region) == -2 and self.mixed:
-            raise ValueError("target_region == -2 表示多区域顺序接触，不是 mixed contact")
-        if self.contact_quality not in ("stable", "brief", "failed"):
-            raise ValueError(f"未知接触质量 {self.contact_quality!r}")
-        if self.contact_hold_s < 0.0:
-            raise ValueError(f"contact_hold_s 必须 >= 0，实为 {self.contact_hold_s}")
+        if not self.region_order:
+            raise ValueError("region_order must contain at least one region")
+        if len(self.link_temps_c) != len(self.region_order):
+            raise ValueError(
+                f"link_temps_c has {len(self.link_temps_c)} values but "
+                f"region_order has {len(self.region_order)} regions"
+            )
+        if not 0 <= int(self.target_region) < len(self.region_order):
+            raise ValueError("target_region must index a configured region")
+        if not np.isfinite(self.target_xy_jitter_m).all():
+            raise ValueError("target_xy_jitter_m must be finite")
+        if not np.isfinite(self.support_xy_jitter_m).all():
+            raise ValueError("support_xy_jitter_m must be finite")
         if not 0.0 <= self.sensor_rc_s < 5.0:
-            raise ValueError(f"sensor_rc_s 超出合理范围：{self.sensor_rc_s}")
+            raise ValueError(f"sensor_rc_s outside a plausible range: {self.sensor_rc_s}")
         if self.sensor_quantization_c < 0.0 or self.sensor_noise_c < 0.0:
-            raise ValueError("噪声与量化必须非负")
-        if self.contact_order:
-            if sorted(self.contact_order) != list(range(4)):
-                raise ValueError(f"contact_order 必须是 0..3 的全排列：{self.contact_order}")
-            for name, values in (
-                ("contact_hold_s_by_region", self.contact_hold_s_by_region),
-                ("probe_positions", self.probe_positions),
-                ("probe_tool_dirs", self.probe_tool_dirs),
-                ("probe_finger_dirs", self.probe_finger_dirs),
-            ):
-                if len(values) != 4:
-                    raise ValueError(f"{name} 必须是按 region_order 排列的 4 项")
+            raise ValueError("sensor noise and quantization must be non-negative")
+        if self.light_intensity < 0.0 or self.point_light_intensity < 0.0:
+            raise ValueError("light intensity must be non-negative")
+        direction = np.asarray(self.light_direction, dtype=np.float64)
+        if not np.isclose(np.linalg.norm(direction), 1.0, atol=1e-6):
+            raise ValueError("light_direction must be a unit vector")
 
-    # ------------------------------------------------------------ 便捷派生值
     @property
     def target_region_name(self) -> str:
-        if self.target_region == -2:
-            return "multi"
-        return "mixed" if self.target_region < 0 else self.region_order[int(self.target_region)]
+        return self.region_order[int(self.target_region)]
 
     def to_dict(self) -> dict[str, Any]:
-        """JSON 可序列化的记录字典。"""
         return {
             "episode_id": self.episode_id,
-            "dataset_version": self.dataset_version,
             "split": self.split,
             "random_seed": int(self.random_seed),
             "region_order": list(self.region_order),
             "target_region": int(self.target_region),
-            "mixed": bool(self.mixed),
-            "regime": self.regime,
-            "finger_mode": self.finger_mode,
             "link_temps_c": [float(v) for v in self.link_temps_c],
             "fingertip_temps_c": [float(v) for v in self.fingertip_temps_c],
-            "contact_quality": self.contact_quality,
-            "contact_hold_s": float(self.contact_hold_s),
             "sensor_rc_s": float(self.sensor_rc_s),
             "sensor_noise_c": float(self.sensor_noise_c),
             "sensor_bias_c": float(self.sensor_bias_c),
@@ -136,15 +93,21 @@ class EpisodeSpec:
             "probe_tool_dir": [float(v) for v in self.probe_tool_dir],
             "probe_finger_dir": [float(v) for v in self.probe_finger_dir],
             "probe_pre_dist": float(self.probe_pre_dist),
-            "cup_xy_jitter_m": [float(v) for v in self.cup_xy_jitter_m],
-            "cup_yaw_jitter_rad": float(self.cup_yaw_jitter_rad),
+            "target_xy_jitter_m": [float(v) for v in self.target_xy_jitter_m],
+            "target_yaw_jitter_rad": float(self.target_yaw_jitter_rad),
+            "support_xy_jitter_m": [float(v) for v in self.support_xy_jitter_m],
+            "support_yaw_jitter_rad": float(self.support_yaw_jitter_rad),
+            "light_direction": [float(v) for v in self.light_direction],
+            "light_color": [float(v) for v in self.light_color],
+            "light_intensity": float(self.light_intensity),
+            "point_light_position": [float(v) for v in self.point_light_position],
+            "point_light_color": [float(v) for v in self.point_light_color],
+            "point_light_intensity": float(self.point_light_intensity),
+            "ambient_light": [float(v) for v in self.ambient_light],
+            "background_color": [float(v) for v in self.background_color],
             "material_parameters": {k: float(v) for k, v in self.material_parameters},
             "instruction": self.instruction,
-            "contact_order": [int(v) for v in self.contact_order],
-            "contact_hold_s_by_region": [float(v) for v in self.contact_hold_s_by_region],
-            "probe_positions": [[float(x) for x in v] for v in self.probe_positions],
-            "probe_tool_dirs": [[float(x) for x in v] for v in self.probe_tool_dirs],
-            "probe_finger_dirs": [[float(x) for x in v] for v in self.probe_finger_dirs],
         }
+
 
 __all__ = ["EpisodeSpec"]

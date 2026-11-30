@@ -1,15 +1,20 @@
-object_id: cup_4link
+object_id: cup_3link
 object_type: articulated_cup
-manifest: sim/assets/cup_4link/manifest.yaml
+manifest: sim/assets/cup_3link/manifest.yaml
 
 placement:
-  xy: [-0.08, 0.0]
-  support: red_box
-  xy_jitter_m: 0.004
-  yaw_jitter_rad: 0.03
+  reference: red_box
+  xy: [0.0, 0.0]
+  x_jitter_m: 0.00
+  y_jitter_m: 0.00
+  yaw_jitter_rad: 6.28
 
 appearance:
   color: [0.85, 0.84, 0.80]
+
+expert:
+  rim_depth_below_top_m: 0.010
+  grasp_width_m: 0.048
 
 thermal:
   default_material: ceramic
@@ -17,12 +22,10 @@ thermal:
     lower: water_filled
     middle: ceramic
     upper: ceramic
-    handle: ceramic
   initial_region_temperature_ranges_c:
-    lower: [65.0, 70.0]
-    middle: [55.0, 60.0]
-    upper: [50.0, 55.0]
-    handle: [30.0, 40.0]
+    lower: [25.0, 25.0]
+    middle: [25.0, 25.0]
+    upper: [25.0, 25.0]
   materials:
     ceramic: {conductivity: 1.5, density: 2300.0, specific_heat: 900.0, emissivity: 0.008}
     water_filled: {conductivity: 1.5, density: 1000.0, specific_heat: 4180.0, emissivity: 0.002}

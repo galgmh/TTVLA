@@ -13,9 +13,6 @@ import h5py
 import numpy as np
 
 from sim.config import load_yaml, project_path
-from sim.recording import read_metadata
-
-
 @dataclass
 class JointLimit:
     name: str
@@ -114,29 +111,23 @@ def _format_value(name: str, value: float) -> str:
 def inspect(
     files: list[Path],
     *,
+    scene_path: str | Path,
     arm_margin_rad: float,
     finger_margin_m: float,
 ) -> tuple[dict[tuple[str, str], JointStats], list[str]]:
-    scene_limits: dict[str, list[JointLimit]] = {}
+    limits = _limits_from_scene(scene_path)
+    scene_key = str(scene_path)
     stats: dict[tuple[str, str], JointStats] = {}
     issues: list[str] = []
 
     for file_index, path in enumerate(files, start=1):
         try:
             with h5py.File(path, "r") as handle:
-                metadata = read_metadata(handle)
                 positions = np.asarray(handle["robot/joint_position"][...], dtype=np.float64)
         except Exception as exc:
             issues.append(f"{path}: cannot read robot/joint_position ({exc})")
             continue
 
-        scene_path = str(metadata.get("config_paths", {}).get("scene", ""))
-        if not scene_path:
-            issues.append(f"{path}: metadata has no config_paths.scene")
-            continue
-        if scene_path not in scene_limits:
-            scene_limits[scene_path] = _limits_from_scene(scene_path)
-        limits = scene_limits[scene_path]
         if positions.ndim != 2 or positions.shape[1] != len(limits):
             issues.append(
                 f"{path}: joint_position shape {positions.shape}, expected (*,{len(limits)})"
@@ -147,11 +138,11 @@ def inspect(
             threshold = (
                 finger_margin_m if _is_finger_joint(limit.name) else arm_margin_rad
             )
-            key = (scene_path, limit.name)
+            key = (scene_key, limit.name)
             stat = stats.setdefault(key, JointStats(limit=limit))
             stat.update(
                 positions[:, index],
-                episode=str(metadata.get("episode_id", path.stem)),
+                episode=path.stem,
                 threshold=threshold,
             )
 
@@ -163,6 +154,11 @@ def inspect(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", help="HDF5 files or directories")
+    parser.add_argument(
+        "--scene",
+        required=True,
+        help="scene YAML used to obtain robot joint limits",
+    )
     parser.add_argument(
         "--arm-margin-rad",
         type=float,
@@ -187,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stats, issues = inspect(
         files,
+        scene_path=args.scene,
         arm_margin_rad=float(args.arm_margin_rad),
         finger_margin_m=float(args.finger_margin_m),
     )

@@ -101,8 +101,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run lift-task closed-loop evaluation in Genesis")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--task-config", default="sim/configs/tasks/lift_with_cup_wall.yaml")
-    parser.add_argument("--dataset-config", default="sim/generation/presets/lift.yaml")
+    parser.add_argument("--task-config", default="sim/configs/tasks/lift.yaml")
+    parser.add_argument(
+        "--variant-index",
+        type=int,
+        default=0,
+        help="Concrete scene/object variant selected from the task YAML",
+    )
     parser.add_argument("--split", default="train")
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--episodes", type=int, default=50)
@@ -126,8 +131,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--success-threshold",
         type=float,
-        default=0.06,
-        help="Distance for cup-move or height gain for cup-lift, in metres",
+        default=None,
+        help=(
+            "Optional override for cup-move distance or cup-lift height; "
+            "defaults to the task success.min_lift_height_m"
+        ),
     )
     parser.add_argument("--show-viewer", action="store_true")
     parser.add_argument("--output", default=None, help="Optional result JSON path")
@@ -175,7 +183,7 @@ def _action_chunk(result: dict[str, Any], *, action_dim: int) -> np.ndarray:
 
 
 def _cup_position(env: GenesisModelEnv) -> np.ndarray:
-    return np.asarray(env.bundle.cup_pose()[0], dtype=np.float64).reshape(3)
+    return np.asarray(env.bundle.target_pose()[0], dtype=np.float64).reshape(3)
 
 
 def _wilson_confidence_interval(
@@ -216,7 +224,22 @@ def _is_success(
     if kind == "cup-move":
         return bool(np.linalg.norm(displacement) >= threshold)
     if kind == "cup-lift":
-        return bool(displacement[2] >= threshold)
+        if displacement[2] + 1e-9 < threshold:
+            return False
+        if str(env.task_cfg["task_id"]) == "lift_thermal":
+            temperatures = np.asarray(
+                get_policy_observation(env.bundle)["fingertip_temp"],
+                dtype=np.float64,
+            ).reshape(-1)
+            temperature_limit = float(
+                env.task_cfg["success"]["temperature"]
+            )
+            return bool(
+                temperatures.size > 0
+                and np.all(np.isfinite(temperatures))
+                and float(np.max(temperatures)) <= temperature_limit
+            )
+        return True
     raise ValueError(f"unknown success kind: {kind}")
 
 
@@ -270,12 +293,17 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     client = _WebsocketClientPolicy(args.host, args.port)
     env = GenesisModelEnv(
         args.task_config,
-        args.dataset_config,
         split=args.split,
         seed=args.seed,
+        variant_index=args.variant_index,
         sampler_count=args.start + args.episodes,
         max_steps=args.max_steps,
         show_viewer=args.show_viewer,
+    )
+    success_threshold = (
+        float(env.task_cfg["success"]["min_lift_height_m"])
+        if args.success_threshold is None
+        else float(args.success_threshold)
     )
 
     video_dir = Path(args.video_dir) if args.video_dir else None
@@ -325,7 +353,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 args.success_kind,
                 env,
                 initial_cup_position=initial_cup_position,
-                threshold=args.success_threshold,
+                threshold=success_threshold,
             )
             if success and first_success_policy_step is None:
                 first_success_policy_step = int(env.policy_step)
@@ -349,6 +377,10 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             ),
             "initial_cup_position": initial_cup_position.tolist(),
             "final_cup_position": _cup_position(env).tolist(),
+            "final_fingertip_temperature_c": np.asarray(
+                get_policy_observation(env.bundle)["fingertip_temp"],
+                dtype=np.float64,
+            ).tolist(),
         }
         if video_path is not None:
             row["video"] = str(video_path)
@@ -365,7 +397,6 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "port": args.port,
         "server_metadata": client.server_metadata,
         "task_config": str(args.task_config),
-        "dataset_config": str(args.dataset_config),
         "split": args.split,
         "start": args.start,
         "episodes_requested": args.episodes,
@@ -379,7 +410,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "success_rate": success_rate,
         "success_rate_ci95": list(success_rate_ci95),
         "success_kind": args.success_kind,
-        "success_threshold": args.success_threshold,
+        "success_threshold": success_threshold,
     }
     if args.output:
         path = Path(args.output)

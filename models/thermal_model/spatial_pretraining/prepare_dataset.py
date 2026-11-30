@@ -19,7 +19,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from sim.config import REPO_ROOT, load_task_config  # noqa: E402
+from sim.config import REPO_ROOT, load_task_variant  # noqa: E402
 from sim.recording import read_metadata  # noqa: E402
 from sim.rotations import quat_conj, quat_normalize, quat_rotate  # noqa: E402
 from thermal_model.data.loader import compute_prepared_stats  # noqa: E402
@@ -68,16 +68,16 @@ def _episode_index(path: Path) -> int:
     return int(match.group(1))
 
 
-def _queries_base(metadata: dict, task_cfg: dict) -> tuple[np.ndarray, np.ndarray]:
+def _queries_base(metadata: dict, robot_cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     local = np.asarray(metadata["probe_positions"], dtype=np.float64)
     if local.shape != (4, 3):
         raise ValueError(f"probe_positions 应为 [4,3]，得到 {local.shape}")
 
-    cup_pose = np.asarray(metadata["cup_pose"], dtype=np.float64)
-    cup_pos, cup_quat = cup_pose[:3], quat_normalize(cup_pose[3:])
-    world = np.stack([cup_pos + quat_rotate(cup_quat, point) for point in local])
+    target_pose = np.asarray(metadata["target_pose"], dtype=np.float64)
+    target_pos, target_quat = target_pose[:3], quat_normalize(target_pose[3:])
+    world = np.stack([target_pos + quat_rotate(target_quat, point) for point in local])
 
-    robot = task_cfg["robot"]
+    robot = robot_cfg
     base_pos = np.asarray(robot["base_pos"], dtype=np.float64)
     base_quat_inv = quat_conj(quat_normalize(robot["base_quat"]))
     xyz_base = np.stack(
@@ -89,7 +89,7 @@ def _queries_base(metadata: dict, task_cfg: dict) -> tuple[np.ndarray, np.ndarra
 def _build_split(
     source: Path,
     raw_files: dict[int, Path],
-    task_cfg: dict,
+    robot_cfg: dict,
 ) -> tuple[dict[str, np.ndarray], Counter]:
     with h5py.File(source, "r") as handle:
         features = np.asarray(handle["features"], dtype=np.float32)
@@ -134,7 +134,7 @@ def _build_split(
             link_temp = np.asarray(raw["privileged/link_temp"], dtype=np.float32)
             finger_valid = np.asarray(raw["privileged/contact_valid"], dtype=bool)
             contact_links = np.asarray(raw["privileged/contact_link_mask"], dtype=bool)
-            queries, regions = _queries_base(read_metadata(raw), task_cfg)
+            queries, regions = _queries_base(read_metadata(raw), robot_cfg)
 
         if np.any(endpoints < 0) or np.any(endpoints >= len(link_temp)):
             raise ValueError(f"{source.name} 中 episode {episode} 的末端下标越界")
@@ -191,6 +191,12 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="用于读取机器人 base pose",
     )
+    parser.add_argument(
+        "--variant-index",
+        type=int,
+        default=0,
+        help="task 中具体 scene/object 组合的索引",
+    )
     parser.add_argument("--overwrite", action="store_true")
     return parser
 
@@ -199,7 +205,11 @@ def main() -> int:
     args = build_parser().parse_args()
     source, raw_source = _repo_path(args.source), _repo_path(args.raw_source)
     output = _repo_path(args.out)
-    task_cfg = load_task_config(_repo_path(args.task))
+    task_variant = load_task_variant(
+        _repo_path(args.task),
+        variant_index=args.variant_index,
+    )
+    scene_template = task_variant.scene_template
     raw_files = {_episode_index(path): path for path in raw_source.glob("*.hdf5")}
     if not raw_files:
         raise SystemExit(f"原始数据目录没有 HDF5：{raw_source}")
@@ -224,7 +234,7 @@ def main() -> int:
         source_path = source / f"{split}.hdf5"
         if not source_path.is_file():
             raise SystemExit(f"缺少编码器 split：{source_path}")
-        rows, audit = _build_split(source_path, raw_files, task_cfg)
+        rows, audit = _build_split(source_path, raw_files, scene_template.robot)
         attrs = {
             "format": FORMAT,
             "training_hz": training_hz,
@@ -234,7 +244,7 @@ def main() -> int:
             "sorted_by": "episode_index,end_sensor_index",
             "episode_offsets": "episode_offsets",
             "region_order": json.dumps(
-                list(task_cfg["object"]["region_order"]), ensure_ascii=False
+                list(scene_template.target.config["region_order"]), ensure_ascii=False
             ),
         }
         _write(paths[split], rows, attrs)

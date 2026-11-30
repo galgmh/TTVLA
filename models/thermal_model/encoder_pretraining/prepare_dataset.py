@@ -20,10 +20,12 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from thermal_model.preprocessing import frame_features  # noqa: E402
+from thermal_model.preprocessing import (  # noqa: E402
+    ENCODER_INPUT_CHANNELS,
+    frame_features,
+)
 from thermal_model.data.loader import compute_prepared_stats  # noqa: E402
-from sim.dataset import ENCODER_INPUT_CHANNELS  # noqa: E402
-from sim.config import REPO_ROOT, load_dataset_config  # noqa: E402
+from sim.config import REPO_ROOT, load_yaml  # noqa: E402
 
 FORMAT = "thermal-encoder-v3"
 SPLITS = ("train", "validation", "test")
@@ -91,11 +93,17 @@ def _split_for(index: int) -> str:
 def _read_arrays(path: Path, stride: int) -> dict[str, np.ndarray]:
     sensor_keys = (
         "sensor/time", "tactile/fingertip_temp", "tactile/contact_force_link",
-        "tactile/contact_event_id", "privileged/link_temp",
-        "privileged/contact_link_mask", "privileged/contact_valid",
+        "privileged/link_temp", "privileged/contact_link_mask",
+        "privileged/contact_valid",
     )
     with h5py.File(path, "r") as handle:
         arrays = {key: np.asarray(handle[key][...])[::stride] for key in sensor_keys}
+        arrays["contact_events/start_sensor_index"] = np.asarray(
+            handle["contact_events/start_sensor_index"], dtype=np.int64
+        )
+        arrays["contact_events/end_sensor_index_exclusive"] = np.asarray(
+            handle["contact_events/end_sensor_index_exclusive"], dtype=np.int64
+        )
     return arrays
 
 
@@ -201,20 +209,26 @@ def derive_episode(
     if frame_count < GROUP_FRAMES:
         raise ValueError(f"{path.name} 只有 {frame_count} 帧，不足 {GROUP_FRAMES} 帧")
 
-    event_id = np.asarray(arrays["tactile/contact_event_id"], dtype=np.int64)
     valid = np.asarray(arrays["privileged/contact_valid"], dtype=bool).any(axis=1)
     link_mask = np.asarray(arrays["privileged/contact_link_mask"], dtype=bool)
     link_temp = np.asarray(arrays["privileged/link_temp"], dtype=np.float32)
 
-    event_ids = [value for value in np.unique(event_id) if value > 0]
     event_starts: list[int] = []
     event_data: list[tuple[int, np.ndarray]] = []
-    for event in event_ids:
-        indices = np.flatnonzero(event_id == event)
+    raw_starts = np.asarray(
+        arrays["contact_events/start_sensor_index"], dtype=np.int64
+    )
+    raw_ends = np.asarray(
+        arrays["contact_events/end_sensor_index_exclusive"], dtype=np.int64
+    )
+    for event, (raw_start, raw_end) in enumerate(zip(raw_starts, raw_ends), start=1):
+        start = int(np.ceil(int(raw_start) / stride))
+        end = min(frame_count, int(np.ceil(int(raw_end) / stride)))
+        indices = np.arange(start, end, dtype=np.int64)
         if indices.size == 0:
             continue
         event_starts.append(int(indices[0]))
-        event_data.append((int(event), indices))
+        event_data.append((event, indices))
     if len(event_data) < CONTACT_GROUPS_PER_EPISODE:
         raise ValueError(
             f"{path.name} 只有 {len(event_data)} 个接触事件，"
@@ -265,7 +279,7 @@ def derive_episode(
         )
         audit["contact_groups"] += 1
 
-    inactive = (event_id == 0) & ~valid
+    inactive = ~valid
     noncontact_starts = _choose_noncontact_starts(
         inactive,
         event_starts=event_starts,
@@ -408,7 +422,7 @@ def main() -> int:
     if not files:
         raise SystemExit(f"源目录没有 HDF5：{source}")
 
-    config = load_dataset_config(_repo_path(args.dataset))
+    config = load_yaml(_repo_path(args.dataset))
     sample_hz = float(config["sample_hz"])
     training_hz = float(config["training_hz"])
     stride = int(round(sample_hz / training_hz))

@@ -38,6 +38,17 @@ camera:
     up: [0.0, 0.0, -1.0]
     fov_deg: 60.0
 
+lighting:
+  azimuth_range_rad: [-0.8, 0.8]
+  elevation_range_rad: [0.55, 1.15]
+  directional_intensity_range: [3.5, 6.5]
+  directional_color_ranges: [[0.80, 1.0], [0.85, 1.0], [0.75, 1.0]]
+  point_position_ranges: [[-0.4, 0.9], [-0.7, 0.7], [0.8, 1.6]]
+  point_intensity_range: [0.2, 1.5]
+  point_color_ranges: [[0.75, 1.0], [0.75, 1.0], [0.75, 1.0]]
+  ambient_ranges: [[0.04, 0.14], [0.04, 0.14], [0.04, 0.14]]
+  background_ranges: [[0.01, 0.08], [0.02, 0.10], [0.04, 0.14]]
+
 table:
   pos: [0.4, 0.0, 0.0]
   size: [0.6, 1.2, 0.04]
@@ -45,7 +56,13 @@ table:
   color: [0.55, 0.38, 0.22]
 
 objects:
-  cup: sim/configs/objects/cup_on_table/cup_4link.yaml
+  target:
+    path:
+      - sim/configs/objects/cup_on_table/cup_normal.yaml
+      - sim/configs/objects/cup_on_table/cup_yellow_normal.yaml
+      - sim/configs/objects/cup_on_table/cup_blue_normal.yaml
+      - sim/configs/objects/cup_on_table/cup_small_normal.yaml
+    num: [100, 25, 25, 50]
   support: sim/configs/objects/cup_on_table/red_box.yaml
 
 sensor: sim/configs/sensors/fingertip.yaml
@@ -63,4 +80,4 @@ controller:
   ik_max_step_rad: 0.15
   pos_speed_m_per_s: 0.12
   rot_speed_rad_per_s: 1.2
-  finger_speed_m_per_s: 0.05
+  finger_speed_m_per_s: 0.10

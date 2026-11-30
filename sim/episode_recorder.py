@@ -12,14 +12,11 @@ from sim.dataset import empty_episode
 class EpisodeRecorder:
     """记录一集原始数据，并在有效接触的上升/下降沿生成事件。"""
 
-    def __init__(self, *, target_region: int, link_count: int = 4, event_off_frames: int = 5):
-        self.target_region = int(target_region)
-        self.link_count = int(link_count)
+    def __init__(self, *, event_off_frames: int = 5):
         self.buffers: dict[str, list] = empty_episode()
         self.static: dict[str, np.ndarray] = {}
         self.sensor_frames = 0
         self.control_frames = 0
-        self._active_event_id = 0
         self._active_event_start: int | None = None
         self._event_off_frames = int(event_off_frames)
         self._gap_start: int | None = None
@@ -32,44 +29,34 @@ class EpisodeRecorder:
         privileged: Mapping[str, np.ndarray],
     ) -> int:
         """追加一帧 100 Hz 触觉/热觉数据，返回新帧索引。"""
-        link_mask = np.asarray(privileged["contact_link_mask"], dtype=bool).reshape(2, self.link_count)
+        link_mask = np.asarray(privileged["contact_link_mask"], dtype=bool)
+        if link_mask.ndim != 2:
+            raise ValueError(
+                f"contact_link_mask 应为二维数组，实际形状为 {link_mask.shape}"
+            )
         contact_valid = link_mask.any(axis=1)
         any_valid = bool(contact_valid.any())
         index = self.sensor_frames
 
         if any_valid:
             if self._active_event_start is None:
-                self._active_event_id += 1
                 self._active_event_start = index
                 self.buffers["contact_events/start_sensor_index"].append(index)
             self._gap_start = None
-            event_id = self._active_event_id
         elif self._active_event_start is not None:
             if self._gap_start is None:
                 self._gap_start = index
             gap_length = index - self._gap_start + 1
-            if gap_length < self._event_off_frames:
-                # 短暂断触先归入当前事件；超过滞回阈值时再回溯改为非接触。
-                event_id = self._active_event_id
-            else:
-                for prior in range(self._gap_start, index):
-                    self.buffers["tactile/contact_event_id"][prior] = 0
+            if gap_length >= self._event_off_frames:
                 self.buffers["contact_events/end_sensor_index_exclusive"].append(self._gap_start)
                 self._active_event_start = None
                 self._gap_start = None
-                event_id = 0
-        else:
-            event_id = 0
         b = self.buffers
         b["sensor/time"].append(float(sim_time))
         b["tactile/fingertip_temp"].append(np.asarray(tactile["fingertip_temp"], dtype=np.float32))
         b["tactile/contact_force_link"].append(np.asarray(tactile["contact_force_link"], dtype=np.float32))
         b["tactile/contact_normal_force"].append(np.asarray(tactile["contact_normal_force"], dtype=np.float32))
-        b["tactile/contact_area"].append(np.asarray(tactile["contact_area"], dtype=np.float32))
         b["tactile/contact_mask"].append(np.asarray(tactile["contact_mask"], dtype=bool))
-        b["tactile/contact_event_id"].append(int(event_id))
-        b["tactile/sensor_position_base"].append(np.asarray(tactile["sensor_position_base"], dtype=np.float32))
-        b["tactile/sensor_normal_base"].append(np.asarray(tactile["sensor_normal_base"], dtype=np.float32))
         b["privileged/link_temp"].append(np.asarray(privileged["link_temp"], dtype=np.float32))
         b["privileged/contact_link_mask"].append(link_mask)
         b["privileged/contact_valid"].append(contact_valid)
@@ -107,7 +94,6 @@ class EpisodeRecorder:
         """保存每集静态的相机内外参。"""
         for key in (
             "base_0_intrinsics", "wrist_0_intrinsics", "base_0_pose",
-            "hand_to_wrist_camera",
         ):
             if key not in calibration:
                 raise KeyError(f"相机标定缺少 {key}")
@@ -117,9 +103,6 @@ class EpisodeRecorder:
         """关闭 episode 末尾仍在进行的接触事件。"""
         if self._active_event_start is not None:
             end = self.sensor_frames if self._gap_start is None else self._gap_start
-            if self._gap_start is not None:
-                for prior in range(self._gap_start, self.sensor_frames):
-                    self.buffers["tactile/contact_event_id"][prior] = 0
             self.buffers["contact_events/end_sensor_index_exclusive"].append(end)
             self._active_event_start = None
             self._gap_start = None
@@ -130,7 +113,9 @@ class EpisodeRecorder:
             "sensor_frames": self.sensor_frames,
             "control_frames": self.control_frames,
             "contact_events": len(self.buffers["contact_events/start_sensor_index"]),
-            "valid_contact_samples_per_finger": valid.sum(axis=0).tolist() if valid.size else [0, 0],
+            "valid_contact_samples_per_finger": (
+                valid.sum(axis=0).tolist() if valid.size else []
+            ),
         }
 
 

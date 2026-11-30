@@ -10,6 +10,21 @@ import numpy as np
 # 温度斜率的平滑时间常数（秒）：原始 50 Hz 序列上的一阶低通。
 RATE_SMOOTH_S = 0.1
 
+ENCODER_INPUT_CHANNELS = (
+    "temp_left",
+    "temp_right",
+    "dtemp_left",
+    "dtemp_right",
+    "temp_rate_left",
+    "temp_rate_right",
+    "force_left_x",
+    "force_left_y",
+    "force_left_z",
+    "force_right_x",
+    "force_right_y",
+    "force_right_z",
+)
+
 
 @dataclass(frozen=True)
 class FingertipGeometry:
@@ -58,4 +73,9 @@ def frame_features(arrays: dict[str, np.ndarray], *, dt: float) -> np.ndarray:
     return np.concatenate([temp, dtemp, rate, force_channels], axis=1).astype(np.float32)
 
 
-__all__ = ["FingertipGeometry", "FingertipGeometryProvider", "frame_features"]
+__all__ = [
+    "ENCODER_INPUT_CHANNELS",
+    "FingertipGeometry",
+    "FingertipGeometryProvider",
+    "frame_features",
+]

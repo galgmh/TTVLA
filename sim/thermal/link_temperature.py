@@ -71,7 +71,7 @@ def seed_region_temperatures(
     *,
     envs_idx=None,
 ) -> None:
-    """按热区表播种杯子四段的初始温度。
+    """Seed target-region temperatures in configured region order.
 
     ``temperatures_c`` 可以是：一个标量、按 ``region_order`` 排列的序列、
     或 ``{区域名: 温度}`` 映射。缺区域会报错——静默漏播种会让该段保留
@@ -142,7 +142,7 @@ def read_link_temperatures(handle: Any) -> torch.Tensor | None:
 def read_region_temperatures(
     handle: Any, region_map: ThermalRegionRuntime
 ) -> torch.Tensor:
-    """按区域顺序取杯子四段的温度，形状 (n_envs, 4)。"""
+    """Read target-region temperatures in configured order."""
     table = read_link_temperatures(handle)
     if table is None:
         raise RuntimeError("link_temps 为空，无法读取区域温度")

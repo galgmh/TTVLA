@@ -3,7 +3,7 @@
 用法::
 
     python -m sim.tools.inspect_episode \
-        datasets/lift_with_cup_wall/train/lift_with_cup_wall_ins00_000000.hdf5
+        datasets/lift/train/<episode>.hdf5
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ def main() -> int:
     arrays, metadata, static = read_episode(args.path)
     print(f"文件: {args.path}")
     print(
-        f"格式: {metadata.get('format_version')}  "
         f"传感器/控制帧: {len(arrays['sensor/time'])}/{len(arrays['control/time'])}"
     )
     t = np.asarray(arrays["sensor/time"], dtype=np.float64)
@@ -37,12 +36,7 @@ def main() -> int:
         print(f"时长: {t[-1] - t[0]:.3f} s  步长: {np.median(np.diff(t)) * 1e3:.2f} ms")
 
     print("\n元数据:")
-    keys = (
-        "episode_id", "split", "target_region", "regime", "finger_mode",
-        "contact_quality", "initial_finger_temperature",
-        "initial_link_temperature", "termination_reason", "policy_steps",
-        "peak_normal_force_n", "sensor_frames", "control_frames", "contact_events",
-    )
+    keys = ("episode_id", "random_seed", "split", "instruction", "genesis_version")
     for key in keys:
         if key in metadata:
             print(f"  {key}: {metadata[key]}")

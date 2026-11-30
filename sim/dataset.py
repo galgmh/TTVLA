@@ -1,7 +1,8 @@
-"""ThermalContact 原始 episode 契约。
+"""ThermalContact episode 的 HDF5 数据契约。
 
-触觉/thermal 以 100 Hz 采样，控制、机器人状态与 RGB 以 20 Hz 采样。
-差分、重采样、动作块和归一化统计均由加载器派生，不落盘。
+触觉/热觉以 100 Hz 采样，控制、机器人状态与 RGB 以 20 Hz 采样。
+热区顺序和数量由 :class:`sim.regions.ThermalRegionRuntime` 提供，本模块
+不再保存另一份热区名称常量。
 """
 
 from __future__ import annotations
@@ -10,23 +11,6 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 import numpy as np
-
-FORMAT_VERSION = "thermalcontact-v2.2"
-REGION_ORDER = ("lower", "middle", "upper", "handle")
-COORDINATE_CONVENTION = (
-    "right-handed; base=robot base frame; pose=[x,y,z,qw,qx,qy,qz]; "
-    "quaternion=wxyz Hamilton; contact_force_link is in each finger link frame"
-)
-
-# 可部署 thermal encoder 使用的派生通道，不是落盘字段。
-# 只包含双指温度和指尖局部系三轴力；接触面积、夹爪宽度和由事件
-# 边界得到的接触时长不进入底层编码器。
-ENCODER_INPUT_CHANNELS = (
-    "temp_left", "temp_right", "dtemp_left", "dtemp_right",
-    "temp_rate_left", "temp_rate_right",
-    "force_left_x", "force_left_y", "force_left_z",
-    "force_right_x", "force_right_y", "force_right_z",
-)
 
 
 @dataclass(frozen=True)
@@ -40,16 +24,14 @@ class FieldSpec:
 
 SENSOR_FIELDS: dict[str, FieldSpec] = {
     "sensor/time": FieldSpec((), "f8", "100 Hz 传感器时间 (s)"),
-    "tactile/fingertip_temp": FieldSpec((2,), "f4", "左/右指尖温度 (°C)"),
+    "tactile/fingertip_temp": FieldSpec(
+        (2,), "f4", "当前时刻左/右指尖传感器温度 (°C)"
+    ),
     "tactile/contact_force_link": FieldSpec((2, 3), "f4", "指尖 link 系三轴力 (N)"),
     "tactile/contact_normal_force": FieldSpec((2,), "f4", "左/右法向力 (N)"),
-    "tactile/contact_area": FieldSpec((2,), "f4", "左/右接触面积 (m^2)"),
     "tactile/contact_mask": FieldSpec((2,), "?", "左/右物理接触标志"),
-    "tactile/contact_event_id": FieldSpec((), "i4", "0=无接触，1..N=事件"),
-    "tactile/sensor_position_base": FieldSpec((2, 3), "f4", "指垫中心在 base 系的位置 (m)"),
-    "tactile/sensor_normal_base": FieldSpec((2, 3), "f4", "指垫内法向在 base 系的单位向量"),
-    "privileged/link_temp": FieldSpec((len(REGION_ORDER),), "f4", "各热 link 真实温度 (°C)"),
-    "privileged/contact_link_mask": FieldSpec((2, len(REGION_ORDER)), "?", "左/右指接触 link 归属"),
+    "privileged/link_temp": FieldSpec((None,), "f4", "按运行时热区顺序排列的真实温度 (°C)"),
+    "privileged/contact_link_mask": FieldSpec((2, None), "?", "左/右指接触热区归属"),
     "privileged/contact_valid": FieldSpec((2,), "?", "左/右指与目标杯子的有效接触"),
 }
 
@@ -71,7 +53,6 @@ STATIC_FIELDS: dict[str, FieldSpec] = {
     "camera/base_0_intrinsics": FieldSpec((3, 3), "f4", "固定相机内参"),
     "camera/wrist_0_intrinsics": FieldSpec((3, 3), "f4", "腕部相机内参"),
     "camera/base_0_pose": FieldSpec((7,), "f4", "固定相机在 base 系的位姿"),
-    "camera/hand_to_wrist_camera": FieldSpec((4, 4), "f4", "T_hand_camera"),
 }
 
 EVENT_FIELDS: dict[str, FieldSpec] = {
@@ -81,9 +62,12 @@ EVENT_FIELDS: dict[str, FieldSpec] = {
 
 FRAME_FIELDS = {**SENSOR_FIELDS, **CONTROL_FIELDS, **EVENT_FIELDS}
 SCALAR_FIELDS = STATIC_FIELDS
-EPISODE_METADATA_KEYS = (
-    "episode_id", "random_seed", "split", "instruction",
-    "genesis_version", "coordinate_convention",
+EPISODE_ATTR_KEYS = (
+    "episode_id",
+    "random_seed",
+    "split",
+    "instruction",
+    "genesis_version",
 )
 
 
@@ -123,7 +107,7 @@ def _check_group_lengths(arrays: Mapping[str, np.ndarray], fields: Mapping[str, 
 
 
 def validate_arrays(arrays: Mapping[str, np.ndarray], **_: Any) -> list[str]:
-    """校验字段、形状、多时间轴和接触事件。"""
+    """校验当前字段、形状、多时间轴和接触事件。"""
     issues: list[str] = []
     for name, spec in {**FRAME_FIELDS, **STATIC_FIELDS}.items():
         if name not in arrays:
@@ -159,9 +143,16 @@ def validate_arrays(arrays: Mapping[str, np.ndarray], **_: Any) -> list[str]:
     normal = np.asarray(arrays["tactile/contact_normal_force"], dtype=np.float64)
     if not np.all(np.isfinite(normal)) or np.any(normal < -1e-6):
         issues.append("tactile/contact_normal_force 含非有限值或负值")
-    directions = np.asarray(arrays["tactile/sensor_normal_base"], dtype=np.float64)
-    if not np.allclose(np.linalg.norm(directions, axis=-1), 1.0, atol=1e-4):
-        issues.append("tactile/sensor_normal_base 不是单位向量")
+    temperature = np.asarray(arrays["tactile/fingertip_temp"], dtype=np.float64)
+    if not np.all(np.isfinite(temperature)):
+        issues.append("tactile/fingertip_temp 含非有限值")
+    link_temp = np.asarray(arrays["privileged/link_temp"], dtype=np.float64)
+    link_mask = np.asarray(arrays["privileged/contact_link_mask"], dtype=bool)
+    if link_temp.shape[1] != link_mask.shape[2]:
+        issues.append("privileged/link_temp 与 contact_link_mask 的热区数量不一致")
+    contact_valid = np.asarray(arrays["privileged/contact_valid"], dtype=bool)
+    if not np.array_equal(contact_valid, link_mask.any(axis=2)):
+        issues.append("privileged/contact_valid 必须等于 contact_link_mask.any(region)")
 
     starts = np.asarray(arrays["contact_events/start_sensor_index"], dtype=np.int64)
     ends = np.asarray(arrays["contact_events/end_sensor_index_exclusive"], dtype=np.int64)
@@ -169,63 +160,11 @@ def validate_arrays(arrays: Mapping[str, np.ndarray], **_: Any) -> list[str]:
         issues.append("contact_events 存在越界或非正长度区间")
     if starts.size > 1 and np.any(starts[1:] < ends[:-1]):
         issues.append("contact_events 区间重叠或未排序")
-    event_id = np.asarray(arrays["tactile/contact_event_id"], dtype=np.int64)
-    if np.any(event_id < 0) or np.any(event_id > starts.size):
-        issues.append("tactile/contact_event_id 超出 0..N")
-    for i, (start, end) in enumerate(zip(starts, ends), start=1):
-        if not np.all(event_id[start:end] == i):
-            issues.append(f"接触事件 {i} 与 tactile/contact_event_id 不一致")
-            break
     return issues
 
 
-def metadata_for_spec(
-    spec: Any, *, genesis_version: str, cup_pose: Any,
-    cup_asset_version: str, outcome: Any,
-) -> dict[str, Any]:
-    """生成必需 attrs 和可审计扩展元数据。"""
-    return {
-        "episode_id": str(spec.episode_id),
-        "random_seed": int(spec.random_seed),
-        "split": str(spec.split),
-        "genesis_version": str(genesis_version),
-        "coordinate_convention": COORDINATE_CONVENTION,
-        "dataset_version": str(spec.dataset_version),
-        "region_order": list(spec.region_order),
-        "target_region": int(spec.target_region),
-        "instruction": str(getattr(spec, "instruction", "")),
-        "contact_order": [int(v) for v in getattr(spec, "contact_order", ())],
-        "contact_hold_s_by_region": [
-            float(v) for v in getattr(spec, "contact_hold_s_by_region", ())
-        ],
-        "probe_positions": [
-            [float(x) for x in value] for value in getattr(spec, "probe_positions", ())
-        ],
-        "probe_tool_dirs": [
-            [float(x) for x in value] for value in getattr(spec, "probe_tool_dirs", ())
-        ],
-        "probe_finger_dirs": [
-            [float(x) for x in value] for value in getattr(spec, "probe_finger_dirs", ())
-        ],
-        "cup_pose": [float(v) for v in np.asarray(cup_pose).reshape(-1)],
-        "cup_asset_version": str(cup_asset_version),
-        "material_parameters": {k: float(v) for k, v in spec.material_parameters},
-        "sensor_RC": float(spec.sensor_rc_s),
-        "sensor_noise": float(spec.sensor_noise_c),
-        "sensor_bias": float(spec.sensor_bias_c),
-        "quantization": float(spec.sensor_quantization_c),
-        "initial_finger_temperature": [float(v) for v in spec.fingertip_temps_c],
-        "initial_link_temperature": [float(v) for v in spec.link_temps_c],
-        "contact_quality": str(spec.contact_quality),
-        "termination_reason": str(outcome.termination_reason),
-        "policy_steps": int(outcome.policy_steps),
-        "peak_normal_force_n": float(outcome.peak_normal_force_n),
-    }
-
-
 __all__ = [
-    "COORDINATE_CONVENTION", "CONTROL_FIELDS", "ENCODER_INPUT_CHANNELS",
-    "EPISODE_METADATA_KEYS", "EVENT_FIELDS", "FORMAT_VERSION", "FRAME_FIELDS",
-    "FieldSpec", "REGION_ORDER", "SCALAR_FIELDS", "SENSOR_FIELDS", "STATIC_FIELDS",
-    "empty_episode", "metadata_for_spec", "stack_episode", "validate_arrays",
+    "CONTROL_FIELDS", "EPISODE_ATTR_KEYS", "EVENT_FIELDS", "FRAME_FIELDS",
+    "FieldSpec", "SCALAR_FIELDS", "SENSOR_FIELDS", "STATIC_FIELDS",
+    "empty_episode", "stack_episode", "validate_arrays",
 ]

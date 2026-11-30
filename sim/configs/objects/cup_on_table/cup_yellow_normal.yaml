@@ -1,0 +1,29 @@
+object_id: cup
+object_type: articulated_cup
+manifest: sim/assets/cup_4link/manifest.yaml
+
+placement:
+  reference: red_box
+  xy: [0.0, 0.0]
+  x_jitter_m: 0.00
+  y_jitter_m: 0.00
+  yaw_jitter_rad: 6.28
+
+appearance:
+  color: [0.95, 0.75, 0.08]
+
+thermal:
+  default_material: plastic
+  link_materials:
+    lower: water_filled
+    middle: plastic
+    upper: plastic
+    handle: plastic
+  initial_region_temperature_ranges_c:
+    lower: [25.0, 25.0]
+    middle: [25.0, 25.0]
+    upper: [25.0, 25.0]
+    handle: [25.0, 25.0]
+  materials:
+    plastic: {conductivity: 0.2, density: 1050.0, specific_heat: 1500.0, emissivity: 0.008}
+    water_filled: {conductivity: 1.5, density: 1000.0, specific_heat: 4180.0, emissivity: 0.002}

@@ -32,7 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 lerobot = [
-    "lerobot==0.4.3",
+    "lerobot==0.4.4",
 ]
 dev = [
     "pytest==8.3.5",

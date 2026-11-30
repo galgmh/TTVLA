@@ -85,7 +85,7 @@ You will need three things on disk:
 See [Requirements](Requirements) for the full list. Key constraints:
 
 * `python=3.11`, with `ffmpeg` from conda-forge
-* `lerobot==0.4.3` installed from PyPI (`pip install "lerobot==0.4.3"`)
+* `lerobot==0.4.4` installed from PyPI (`pip install "lerobot==0.4.4"`)
 * **`transformers==4.53.2`** — this is required, the `pi05_model._patches` monkey-patches are written against this exact version
 * `jax==0.9.2` — **only** needed for Step 2 (weight conversion); not used at training / inference time
 * `wandb`, `tyro`, `sentencepiece`, `numpydantic`

@@ -8,7 +8,7 @@
   的接触归属，只进数据文件，绝不进模型输入。
 
 ``contact_mask`` 是逐帧的真实接触判定（接触力传感器或法向力超过阈值）；
-``contact_link_mask`` 是 [2,4] 的“手指-热区”布尔表，用于校验选集纯度。
+``contact_link_mask`` 是 [finger_count, region_count] 的接触归属布尔表。
 """
 
 from __future__ import annotations
@@ -74,6 +74,7 @@ def get_policy_observation(bundle) -> dict[str, np.ndarray]:
     """策略观测（编码器输入的唯一来源）。"""
     from sim.sensors.temperature import read_temperature
 
+    # 现场读取当前测量值；不读历史窗口，也不对相邻仿真步做时间平均。
     temp_data = read_temperature(bundle.temperatures)
     # 指尖网格是 (1,1,1)：每个 handle 取唯一的测量值。
     temp = np.asarray(
@@ -95,8 +96,8 @@ def get_policy_observation(bundle) -> dict[str, np.ndarray]:
             touching[i] = bool(_numpy(data[bname]).reshape(-1)[0] > 0.5)
 
     finger_pos, finger_quat = finger_poses(bundle)
-    base_pos = np.asarray(bundle.cfg["robot"]["base_pos"], dtype=np.float64)
-    base_quat_inv = quat_conj(np.asarray(bundle.cfg["robot"]["base_quat"], dtype=np.float64))
+    base_pos = np.asarray(bundle.template.robot["base_pos"], dtype=np.float64)
+    base_quat_inv = quat_conj(np.asarray(bundle.template.robot["base_quat"], dtype=np.float64))
     sensor_pos_base = np.zeros((2, 3), dtype=np.float64)
     sensor_normal_base = np.zeros((2, 3), dtype=np.float64)
     for i, layout in enumerate(bundle.layouts):
@@ -131,15 +132,18 @@ def get_robot_observation(bundle) -> dict[str, np.ndarray]:
 
 
 def contact_link_mask(bundle) -> tuple[np.ndarray, bool]:
-    """手指-热区接触归属 (2,4) 与“是否只有一根手指碰到杯子其它部位”。
+    """手指-热区接触归属与“是否只有手指碰到目标物体”的判定。
 
     返回 ``(mask, foreign)``：``mask[f, r]`` 表示手指 f 与热区 r 的 link 有
     接触；``foreign`` 表示机器人上除两根手指以外的 link（手、腕、臂）碰到了
     杯子——这种集不能当纯接触样本。
     """
-    mask = np.zeros((2, 4), dtype=bool)
+    mask = np.zeros(
+        (len(bundle.finger_link_names), len(bundle.regions)),
+        dtype=bool,
+    )
     foreign = False
-    contacts = bundle.cup.get_contacts()
+    contacts = bundle.target.get_contacts()
     if not contacts:
         return mask, foreign
 

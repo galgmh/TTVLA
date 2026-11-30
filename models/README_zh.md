@@ -85,7 +85,7 @@
 完整依赖见 [Requirements](Requirements)，关键约束：
 
 * `python=3.11`，并通过 conda-forge 装 `ffmpeg`
-* `lerobot==0.4.3`，通过 PyPI 安装（`pip install "lerobot==0.4.3"`）
+* `lerobot==0.4.4`，通过 PyPI 安装（`pip install "lerobot==0.4.4"`）
 * **`transformers==4.53.2`** — 必须是这个版本，`pi05_model._patches` 的 monkey-patch 是针对它写的
 * `jax==0.9.2` — **仅** Step 2 权重转换时需要，训练 / 推理过程都不会用到
 * `wandb`、`tyro`、`sentencepiece`、`numpydantic`

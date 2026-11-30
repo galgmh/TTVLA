@@ -1,13 +1,12 @@
-"""ThermalContact-v2 HDF5 契约与物理一致性校验。"""
+"""当前 ThermalContact HDF5 契约与物理一致性校验。"""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
 
-from sim.dataset import EPISODE_METADATA_KEYS, FORMAT_VERSION, validate_arrays
+from sim.dataset import EPISODE_ATTR_KEYS, validate_arrays
 from sim.recording import read_episode
 
 CONTACT_FORCE_EPS_N = 0.05
@@ -57,33 +56,20 @@ def validate_file(path: str | Path) -> list[str]:
     except Exception as exc:
         return [f"{path.name}: 无法读取 ({exc})"]
     issues = validate_arrays(arrays)
-    issues += [f"缺少 attr {key}" for key in EPISODE_METADATA_KEYS if key not in metadata]
-    if metadata.get("format_version") != FORMAT_VERSION:
-        issues.append(f"format_version={metadata.get('format_version')!r}，期望 {FORMAT_VERSION!r}")
+    issues += [f"缺少 attr {key}" for key in EPISODE_ATTR_KEYS if key not in metadata]
     if not str(metadata.get("instruction", "")).strip():
         issues.append("instruction attr 不能为空")
     try:
         import h5py
 
         with h5py.File(path, "r") as handle:
-            raw = handle.attrs.get("episode_metadata", "{}")
-            if isinstance(raw, bytes):
-                raw = raw.decode("utf-8")
-            extension = json.loads(str(raw))
-        duplicated = sorted(set(extension).intersection(EPISODE_METADATA_KEYS))
-        if duplicated:
-            issues.append(f"episode_metadata 重复保存顶层 attrs：{duplicated}")
-        if "language_instruction" in extension:
-            issues.append("已废弃字段 language_instruction 仍存在")
+            if "episode_metadata" in handle.attrs:
+                issues.append("旧格式 attr episode_metadata 不允许存在")
     except Exception as exc:
-        issues.append(f"episode_metadata 无法解析：{exc}")
+        issues.append(f"无法检查 HDF5 attrs：{exc}")
     if not issues:
         issues += _check_rates(arrays)
         issues += _check_physics(arrays, metadata)
-    try:
-        json.dumps(metadata, allow_nan=False)
-    except (TypeError, ValueError):
-        issues.append("episode 元数据含不可 JSON 序列化值或 NaN/Inf")
     return [f"{path.name}: {issue}" for issue in issues]
 
 

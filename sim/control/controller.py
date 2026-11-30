@@ -5,8 +5,8 @@
 * ``point_world`` 把“杯子作者坐标系里的探测位姿”换算成世界系 TCP 目标。
   探测点的 z 轴是接近方向 ``tool_dir``，y 轴是两指闭合方向 ``finger_dir``，
   x 轴取 ``y × z``；这点决定了指尖垫面覆盖杯子哪一段热区。
-* ``DeltaPoseController`` 对 APPROACH 和 LIFT 预先生成限速连续轨迹并顺序
-  求出全部 IK；仿真运行时只播放关节目标。SEEK_CONTACT 保持事件驱动。
+* ``DeltaPoseController`` 对接近、下探和抬升预先生成限速连续轨迹并顺序
+  求出全部 IK；仿真运行时只播放关节目标。
   限速是必须的：IK 直接吃远处目标会跳到另一个解支
   （例如腕部拧转 90°），关节指令突变会让手臂甩出去。IK 只用当前状态作
   初值（``max_samples=1``）并从实测 q 重锚，因此策略步之间不会累积位姿
@@ -34,8 +34,6 @@ from sim.rotations import (
 # 每个策略步允许的最大关节增量（rad）：目标突变时不会甩飞，也保护 IK 的
 # 线性化假设。
 MAX_JOINT_STEP_RAD = 0.25
-RIM_RETREAT_M = 0.03
-RIM_CLEARANCE_M = 0.02
 
 
 @dataclass(frozen=True)
@@ -143,7 +141,7 @@ def point_world(
 def tcp_pose(bundle) -> tuple[np.ndarray, np.ndarray]:
     """当前 TCP 位姿：手 link 位姿 + ``tcp_offset``（手坐标系）。"""
     pos, quat = bundle.hand_pose()
-    offset = np.asarray(bundle.cfg["robot"]["tcp_offset"], dtype=np.float64)
+    offset = np.asarray(bundle.template.robot["tcp_offset"], dtype=np.float64)
     return pos + quat_rotate(quat, offset), quat
 
 
@@ -152,8 +150,8 @@ class DeltaPoseController:
 
     def __init__(self, bundle):
         self.bundle = bundle
-        ctrl = bundle.cfg["controller"]
-        robot = bundle.cfg["robot"]
+        ctrl = bundle.template.controller
+        robot = bundle.template.robot
         self.arm_dofs = np.asarray(bundle.arm_dofs, dtype=np.int64)
         self.finger_dofs = np.asarray(bundle.finger_dofs, dtype=np.int64)
         self.tcp_offset = np.asarray(robot["tcp_offset"], dtype=np.float64)
@@ -279,86 +277,6 @@ class DeltaPoseController:
             self, positions, quaternions, initial_arm_q=initial_arm_q
         )
 
-    def plan_approach(
-        self,
-        pose: ProbePose,
-        *,
-        cup_top_z: float,
-        hover_clearance_m: float,
-        transition_mode: str = "global",
-    ) -> JointTrajectory:
-        """Plan a global safe approach or a direct wall-to-wall transfer."""
-        start_pos, start_quat = tcp_pose(self.bundle)
-        if transition_mode == "global":
-            hover_z = max(
-                float(start_pos[2]),
-                float(cup_top_z) + float(hover_clearance_m),
-            )
-            waypoints = [(start_pos, start_quat)]
-            if hover_z > float(start_pos[2]) + 1e-9:
-                waypoints.append(
-                    (np.array([start_pos[0], start_pos[1], hover_z]), start_quat)
-                )
-            waypoints.extend((
-                (np.array([pose.pre_pos[0], pose.pre_pos[1], hover_z]), pose.quat),
-                (pose.pre_pos, pose.quat),
-            ))
-        elif transition_mode == "direct":
-            waypoints = [
-                (start_pos, start_quat),
-                (pose.pos, pose.quat),
-            ]
-        elif transition_mode == "rim":
-            cup_pos, _ = self.bundle.cup_pose()
-            outward = np.asarray(start_pos, dtype=np.float64) - np.asarray(
-                cup_pos, dtype=np.float64
-            )
-            outward[2] = 0.0
-            norm = float(np.linalg.norm(outward))
-            if norm < 1e-9:
-                raise ValueError("cannot derive rim transition direction")
-            outward /= norm
-            retreat_pos = np.asarray(start_pos, dtype=np.float64) + (
-                RIM_RETREAT_M * outward
-            )
-            clear_z = max(
-                float(start_pos[2]),
-                float(pose.pos[2]),
-                float(pose.pre_pos[2]),
-            ) + RIM_CLEARANCE_M
-            waypoints = [
-                (start_pos, start_quat),
-                (retreat_pos, start_quat),
-                (np.array([retreat_pos[0], retreat_pos[1], clear_z]), start_quat),
-                (
-                    np.array([pose.pre_pos[0], pose.pre_pos[1], clear_z]),
-                    pose.quat,
-                ),
-                (pose.pre_pos, pose.quat),
-            ]
-        else:
-            raise ValueError(f"unknown approach transition mode: {transition_mode}")
-        return self.plan_joint_trajectory(waypoints)
-
-    def plan_lift(
-        self,
-        pose: ProbePose,
-        lift_target,
-        *,
-        initial_arm_q,
-    ) -> JointTrajectory:
-        """Pre-solve nominal SEEK continuation and the vertical LIFT path."""
-        # First obtain the joint branch at the nominal contact pose. This
-        # connector is not played here: SEEK_CONTACT remains event-driven.
-        connector = self.plan_joint_trajectory(
-            ((pose.pre_pos, pose.quat), (pose.pos, pose.quat)),
-            initial_arm_q=initial_arm_q,
-        )
-        return self.plan_joint_trajectory(
-            ((pose.pos, pose.quat), (np.asarray(lift_target), pose.quat)),
-            initial_arm_q=connector.arm_q[-1],
-        )
-
     def apply_trajectory_sample(self, trajectory, index: int, *, width: float) -> tuple[np.ndarray, float]:
         """Play one precomputed joint target and rate-limit the fingers only."""
         q_arm = np.asarray(trajectory.arm_q[index], dtype=np.float64)
@@ -387,9 +305,6 @@ class DeltaPoseController:
     def approach(self, trajectory: JointTrajectory, index: int, *, open_width: float):
         return self.apply_trajectory_sample(trajectory, index, width=open_width)
 
-    def seek_contact(self, pos, quat, *, width: float):
-        return self._pose_behavior(pos, quat, width)
-
     def hold(self, pos, quat, *, closed_width: float):
         return self._pose_behavior(pos, quat, closed_width)
 
@@ -406,12 +321,6 @@ class DeltaPoseController:
         return self.apply_trajectory_sample(
             trajectory, index, width=closed_width
         )
-
-    def retract_open(self, pos, quat, *, open_width: float):
-        return self._pose_behavior(pos, quat, open_width)
-
-    def retract_move(self, pos, quat, *, open_width: float):
-        return self._pose_behavior(pos, quat, open_width)
 
     def _pose_behavior(self, pos, quat, width: float):
         self.set_pose_target(pos, quat)

@@ -1,0 +1,41 @@
+task_id: lift_thermal
+seed: 20261124
+scene_config: 
+  path:
+    - sim/configs/scene/cup_on_table_thermal.yaml
+  num: [1]
+instructions:
+  - "Avoid hot regions, grasp the cup safely, and lift it"
+
+success:
+  min_lift_height_m: 0.10
+  temperature: 45
+
+expert:
+  rim_region: upper
+  rim_offset_m: 0.0
+  rim_depth_below_top_m: 0.030
+  rim_xy_jitter_m: 0.0015
+  fallback_regions: [handle, middle, lower]
+  pre_dist_m: 0.08
+  grasp_width_m: 0.058
+  approach_speed_m_per_s: 0.15
+  handle_clearance_rad: 0.35
+  handle_grasp_width_m: 0.008
+  handle_pre_dist_m: 0.050
+  handle_tool_dir: [1.0, 0.0, 0.0]
+  handle_finger_dir: [0.0, -1.0, 0.0]
+  handle_alignment_tolerance_rad: 0.0872665
+  handle_alignment_timeout_s: 5.0
+  middle_grasp_z_m: 0.055
+  middle_pre_dist_m: 0.060
+  lower_grasp_z_m: 0.020
+  lower_pre_dist_m: 0.060
+  contact_hold_s: 0.5
+  retry_hold_s: 0.5
+  first_safe_temperature_c: 40.0
+  first_release_temperature_c: 50.0
+  retry_release_temperature_c: 45.0
+  release_settle_s: 0.2
+  release_lift_m: 0.030
+  travel_clearance_m: 0.08

@@ -17,13 +17,12 @@ one physical 7-D action to ``step()``.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from sim.config import load_dataset_config, load_task_config
+from sim.config import load_task_variant
 from sim.control.controller import DeltaPoseController, tcp_pose
 from sim.episode import EpisodeSpec
 from sim.obs import get_policy_observation, get_robot_observation
@@ -94,27 +93,23 @@ class GenesisModelEnv:
 
     def __init__(
         self,
-        task_config: str | Path | Mapping[str, Any],
-        dataset_config: str | Path | Mapping[str, Any] | None = None,
+        task_config: str | Path,
         *,
         split: str = "train",
         seed: int | None = None,
+        variant_index: int = 0,
         max_steps: int = 300,
         thermal_window_size: int = 25,
         thermal_hz: float = 50.0,
         sampler_count: int = 1,
         show_viewer: bool = False,
     ):
-        self.task_cfg = (
-            load_task_config(task_config)
-            if isinstance(task_config, (str, Path))
-            else dict(task_config)
-        )
-        self.dataset_cfg = (
-            load_dataset_config(dataset_config)
-            if isinstance(dataset_config, (str, Path))
-            else dict(dataset_config) if dataset_config is not None else None
-        )
+        task_variant = load_task_variant(task_config, variant_index=variant_index)
+        self.task_cfg = {
+            **task_variant.task_config,
+            "instruction": task_variant.task_config["instructions"][0],
+        }
+        self.scene_template = task_variant.scene_template
         self.split = split
         self.seed = seed
         self.max_steps = int(max_steps)
@@ -123,26 +118,22 @@ class GenesisModelEnv:
             raise ValueError("thermal_hz must be positive")
 
         self.bundle: SceneBundle = build_scene(
-            self.task_cfg,
+            self.scene_template,
             seed=0 if seed is None else int(seed),
             show_viewer=show_viewer,
         )
         self.controller = DeltaPoseController(self.bundle)
-        self.decimation = int(self.task_cfg["controller"]["decimation"])
-        self.sim_dt = float(self.task_cfg["controller"]["sim_dt"])
+        self.decimation = int(self.scene_template.controller["decimation"])
+        self.sim_dt = float(self.scene_template.controller["sim_dt"])
         self.control_dt = self.decimation * self.sim_dt
         self.thermal_interval = 1.0 / self.thermal_hz
 
-        self.sampler = (
-            LiftSampler(
-                self.task_cfg,
-                self.dataset_cfg,
-                split,
-                seed=seed,
-                count=int(sampler_count),
-            )
-            if self.dataset_cfg is not None
-            else None
+        self.sampler = LiftSampler(
+            self.scene_template,
+            self.task_cfg,
+            split,
+            seed=seed,
+            count=int(sampler_count),
         )
         self.thermal = _ThermalFeatureBuffer(int(thermal_window_size))
 
@@ -162,8 +153,6 @@ class GenesisModelEnv:
     ) -> dict[str, np.ndarray | str]:
         """Reset the Genesis scene and initialize the thermal window."""
         if spec is None:
-            if self.sampler is None:
-                raise ValueError("reset() needs spec when dataset_config is not provided")
             spec = self.sampler.sample(int(index))
 
         self.spec = spec

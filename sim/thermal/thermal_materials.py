@@ -9,7 +9,7 @@
 约定：
 
 * 指尖 link —— 硅胶参数（``FINGER_PROPERTIES``）；
-* 杯子四段 —— 物体配置里 ``material`` 指向的那组参数；
+* 目标物体热区 —— 物体配置里 ``material`` 及 ``link_materials`` 指向的参数；
 * 其余（桌面、平台、机器人手臂）—— 环境参数（``ENVIRONMENT_PROPERTIES``），
   它们与杯子的接触几乎不发生，但兜底项必须存在，否则未列出的 link 完全
   不参与传热。
@@ -84,12 +84,12 @@ def build_properties_dict(
     object_cfg: dict[str, Any],
     sensor_cfg: dict[str, Any],
     finger_links: Sequence[Any],
-    cup_link_indices: Sequence[int],
+    target_link_indices: Sequence[int],
 ) -> dict[int, Any]:
-    """按"指尖 / 杯子 / 环境"三类组装完整的属性表。
+    """按指尖、目标物体热区和环境组装完整材料属性表。
 
     ``finger_links`` 是机器人实体里的指尖 link 对象（取 ``.idx`` 全局下标），
-    ``cup_link_indices`` 是热区表给出的杯子四段全局下标。
+    ``target_link_indices`` 是热区表给出的目标物体热区全局下标。
     """
     ambient = float(sensor_cfg["ambient_temp_c"])
     material = str(object_cfg["material"])
@@ -101,12 +101,13 @@ def build_properties_dict(
     for link in finger_links:
         links[_global_link_index(link)] = dict(FINGER_PROPERTIES)
     region_order = tuple(str(name) for name in object_cfg["region_order"])
-    if len(region_order) != len(cup_link_indices):
+    if len(region_order) != len(target_link_indices):
         raise ValueError(
-            f"region_order 有 {len(region_order)} 项，cup_link_indices 有 {len(cup_link_indices)} 项"
+            f"region_order has {len(region_order)} entries but "
+            f"target_link_indices has {len(target_link_indices)}"
         )
     link_materials = object_cfg.get("link_materials", {})
-    for region_name, idx in zip(region_order, cup_link_indices):
+    for region_name, idx in zip(region_order, target_link_indices):
         material_name = str(link_materials.get(region_name, material))
         if material_name not in props:
             raise ValueError(f"区域 {region_name!r} 的材料 {material_name!r} 未定义")

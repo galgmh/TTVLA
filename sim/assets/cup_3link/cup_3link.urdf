@@ -1,0 +1,58 @@
+<?xml version="1.0"?>
+<robot name="cup_3link">
+  <link name="lower">
+    <inertial>
+      <origin xyz="-5.0531915e-19 0 0.00750684932" rpy="0 0 0"/>
+      <mass value="0.0985276074"/>
+      <inertia ixx="2.24921006e-05" ixy="-2.75055848e-22" ixz="2.56007333e-22" iyy="2.24921006e-05" iyz="-2.84502211e-21" izz="3.86579732e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/lower.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/lower.obj"/></geometry>
+    </collision>
+  </link>
+  <link name="middle">
+    <inertial>
+      <origin xyz="-1.17105708e-18 -1.24912755e-18 0.03" rpy="0 0 0"/>
+      <mass value="0.0607361963"/>
+      <inertia ixx="1.75770825e-05" ixy="-2.43567973e-22" ixz="1.18542588e-22" iyy="1.75770825e-05" iyz="-2.27601768e-21" izz="3.11050853e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/middle.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/middle.obj"/></geometry>
+    </collision>
+  </link>
+  <link name="upper">
+    <inertial>
+      <origin xyz="-1.40526849e-18 2.4982551e-18 0.05" rpy="0 0 0"/>
+      <mass value="0.0607361963"/>
+      <inertia ixx="1.75770825e-05" ixy="2.47272429e-22" ixz="2.60793693e-21" iyy="1.75770825e-05" iyz="7.58672561e-21" izz="3.11050853e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/upper.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/upper.obj"/></geometry>
+    </collision>
+  </link>
+  <joint name="lower_middle" type="fixed">
+    <parent link="lower"/>
+    <child link="middle"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="middle_upper" type="fixed">
+    <parent link="middle"/>
+    <child link="upper"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>

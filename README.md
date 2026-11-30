@@ -95,8 +95,7 @@ sim/configs + sim/assets
 
 ```python
 env = GenesisModelEnv(
-    "sim/configs/tasks/lift_with_cup_wall.yaml",
-    "sim/generation/presets/lift.yaml",
+    "sim/configs/tasks/lift.yaml",
     split="train",
 )
 
@@ -142,7 +141,7 @@ HDF5 转 LeRobot v3 的数据转换使用：
 
 ```bash
 conda activate tempvla
-python -m pip install "lerobot==0.4.3"
+python -m pip install "lerobot==0.4.4"
 ```
 
 项目使用 Python 3.11，不使用 `.venv`。
@@ -153,10 +152,8 @@ python -m pip install "lerobot==0.4.3"
 
 ```bash
 python -m sim.generate \
-  --task sim/configs/tasks/lift_with_cup_wall.yaml \
+  --task sim/configs/tasks/lift.yaml \
   --split train \
-  --start 0 \
-  --num_per_ins 10 \
   --out datasets/
 ```
 
@@ -166,7 +163,7 @@ python -m sim.generate \
 python - <<'PY'
 from sim.validate import validate_directory
 
-issues = validate_directory("datasets/lift_with_cup_wall/train")
+issues = validate_directory("datasets/lift/train")
 print(issues or "0 issues")
 PY
 ```
@@ -175,40 +172,71 @@ PY
 
 ```bash
 python -m sim.tools.inspect_episode \
-  datasets/lift_with_cup_wall/train/lift_with_cup_wall_ins00_000000.hdf5
+  datasets/lift/train/<episode_id>.hdf5
 ```
 
 检查关节限位余量：
 
 ```bash
 python -m sim.tools.check_joint_limits \
-  datasets/lift_with_cup_wall/train \
+  datasets/lift/train \
   --arm-margin-rad 0.10 \
   --finger-margin-m 0.002 \
-  --json datasets/lift_with_cup_wall/joint_limits.json
+  --json datasets/lift/joint_limits.json
 ```
 
-杯壁抓取基线：
+任务可以在多个 scene 和多个 object 中选择，构造数量由 YAML 的 `num` 控制：
+
+```yaml
+scene_config:
+  path:
+    - sim/configs/scene/scene_a.yaml
+    - sim/configs/scene/scene_b.yaml
+  num: [100, 50]
+```
+
+```yaml
+objects:
+  target:
+    path:
+      - sim/configs/objects/cup_on_table/cup_normal.yaml
+      - sim/configs/objects/cup_on_table/cup_hot.yaml
+    num: [1, 2]
+  support: sim/configs/objects/cup_on_table/red_box.yaml
+```
+
+含义：
+
+- `scene_config.num[i]` 是第 i 个 scene 的构造次数。
+- `objects.<role>.num[j]` 是该 scene 下第 j 个 object choice 的构造次数。
+- scene 和 object 的计数相乘。
+- 多个 object role 存在时使用笛卡尔组合。
+- instruction 不参与数量乘积，而是轮询分配给该组合的 episode。
+
+更一般的总数：
+
+```text
+sum(scene_num × product(selected_object_nums))
+```
+
+生成普通 lift 数据：
 
 ```bash
 python -m sim.generate \
-  --task sim/configs/tasks/lift_with_cup_wall.yaml \
+  --task sim/configs/tasks/lift.yaml \
   --split train \
-  --start 0 --num_per_ins 100 \
+  --start 0 \
   --out datasets/
 ```
 
-生成三种抓取任务数据：
+专家失败但已完成采样的 episode 也会保存，文件名和内部
+`episode_id` 都追加 `_false`，例如 `lift_000003_false.hdf5`。
+
+HDF5 转为 LeRobot：
 
 ```bash
-python -m sim.generate \
-  --task sim/configs/tasks/lift_with_cup_rim.yaml \
-  --split train --start 0 --num_per_ins 40 \
-  --out datasets/
-
-# 将多个已生成任务的 HDF5 合并转换为一个 LeRobot 数据集
 python datasets/convert_hdf5_to_lerobot.py \
-  --source datasets/lift_with_cup_rim/train datasets/lift_with_cup_wall/train \
+  --source datasets/lift/train \
   --root datasets/lerobot/lift \
   --repo-id thermtacvla/lift \
   --fps 20 \
@@ -218,33 +246,39 @@ python datasets/convert_hdf5_to_lerobot.py \
 生成热安全探索+抓取数据：
 
 ```bash
-for task in \
-  sim/configs/tasks/thermal_lift_cool_cup.yaml \
-  sim/configs/tasks/thermal_lift_hot_cup.yaml \
-  sim/configs/tasks/thermal_lift_hot_handle_cup.yaml
-do
-  python -m sim.generate \
-    --task "$task" \
-    --split train \
-    --start 0 \
-    --num_per_ins 20 \
-    --out datasets/
-done
+python -m sim.generate \
+  --task sim/configs/tasks/lift_thermal.yaml \
+  --split train \
+  --start 0 \
+  --out datasets/
 ```
 
-每个 task 生成 80 集，三个场景共 240 集。每集随机选择首个探测
-区域，随后按空间最近原则完成其余区域；首个区域不是 handle 时，
-handle 固定最后探测。每次接触保持 0.5 秒并读取当前真实温度：
-不安全则原地张开并前往下一区域，安全则直接在接触位置抓取抬升。
-相邻 wall 区域之间通常直接从当前接触位移动到下一接触位。
-`middle ↔ upper` 例外：先沿杯外退开 3cm，再抬到杯沿上方 2cm，
-完成腕部转向后下降到 upper pre_pos。wall 与 handle 之间仍使用
-杯口上方 6cm 的全局安全高度。upper 每集在 horizontal 和 vertical
-两种接近方向中等概率选择；vertical 使用更高的杯沿握点。middle 与
-upper 之间只有 vertical 使用 rim 过渡，horizontal 直接移动。
+热觉 scene 通过 object choice 覆盖 cool、hot 和 hot-handle 三类 cup。
+专家先按普通 lift 的方式抓 `upper`，接触稳定后保持 0.5 秒并读取指尖温度：
+第一次判断在接触 0.5 秒后进行：低于 40°C 直接抬升；超过 50°C 松开并
+切换到下一个候选；40–50°C 再保持 0.5 秒复测，复测超过 45°C 才切换，
+否则抬升。候选顺序为
+`upper → handle（资产存在时）→ middle → lower`，全部流程和阈值由
+`lift_thermal.yaml` 的 `expert` 字段控制。
+任务成功标准由 `success` 控制：`lift` 只检查 `min_lift_height_m`；
+`lift_thermal` 在达到该高度的同时，还要求两个指尖传感器中的最高读数
+不超过 `success.temperature`（当前为 45°C）。
+handle 抓取点不在任务配置中手填，而是从 `handle` link 的视觉网格自动
+计算局部几何中心；预插入位置由该中心沿杯子径向向外偏移
+`handle_pre_dist_m`。
+middle/lower 杯壁抓取也由 handle 的相对方向计算：先从杯轴指向 handle
+中心的相对角出发，选择其精确对侧（`+pi`），再对预插入方向增加
+`[-0.2, 0.2) rad` 的确定性扰动；TCP 从对侧径向朝向杯轴。
+`upper` 使用普通 lift 的竖直接近，不做 TCP 对齐。切换到 `handle` 时，
+专家先在杯口松开后竖直抬高 3cm，再沿原路径退回预插入点和上方；在安全
+高度完成 TCP 从竖直到水平的闭环对齐后，移动到预插入位置上方、下降到
+预插入位置并水平插入。`handle → middle` 同样先返回上方并重新完成方向
+转换；`upper → handle` 和 `handle → middle` 各自使用单条连续 waypoint
+和一次 IK 规划。`middle → lower` 松开夹爪后使用一条连续向下轨迹。
 
-`--num_per_ins` 表示每条 instruction 的 episode 数，总数为
-`instruction 数量 × num_per_ins`。
+修改 `path/num` 后无需修改生成命令。`--start` 是整个 task 的
+首个 episode 编号；episode ID 会跨 scene/object 组合连续递增，而
+每个组合仍从 `--start` 开始使用各自独立的采样索引。
 
 ## 热编码器
 

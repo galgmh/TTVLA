@@ -1,0 +1,39 @@
+asset_version: cup3link-v1
+urdf_file: cup_3link.urdf
+region_order:
+- lower
+- middle
+- upper
+regions:
+  lower:
+    link: lower
+    z_span_m:
+    - 0.0
+    - 0.02
+  middle:
+    link: middle
+    z_span_m:
+    - 0.02
+    - 0.04
+  upper:
+    link: upper
+    z_span_m:
+    - 0.04
+    - 0.06
+link_names:
+- lower
+- middle
+- upper
+base_euler_deg:
+- 0.0
+- 0.0
+- 90.0
+mass_kg: 0.22
+aabb_min_m:
+- -0.025
+- -0.025
+- 0.0
+aabb_max_m:
+- 0.025
+- 0.025
+- 0.06
