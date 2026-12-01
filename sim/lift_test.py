@@ -26,6 +26,7 @@ import websockets.sync.client
 
 from sim.model_env import GenesisModelEnv
 from sim.obs import get_policy_observation
+from sim.task_success import evaluate_lift_success
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +114,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--max-steps", type=int, default=300)
     parser.add_argument("--replan-steps", type=int, default=5)
-    parser.add_argument("--num-sample-steps", type=int, default=10)
     parser.add_argument("--task-index", type=int, default=0)
     parser.add_argument("--action-dim", type=int, default=7)
     parser.add_argument(
@@ -121,21 +121,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=42,
         help="Seed for scene construction and initial-state sampling",
-    )
-    parser.add_argument(
-        "--success-kind",
-        choices=("none", "contact", "cup-move", "cup-lift"),
-        default="cup-lift",
-        help="Success criterion; 'none' always reports zero and is only for debugging",
-    )
-    parser.add_argument(
-        "--success-threshold",
-        type=float,
-        default=None,
-        help=(
-            "Optional override for cup-move distance or cup-lift height; "
-            "defaults to the task success.min_lift_height_m"
-        ),
     )
     parser.add_argument("--show-viewer", action="store_true")
     parser.add_argument("--output", default=None, help="Optional result JSON path")
@@ -208,41 +193,6 @@ def _wilson_confidence_interval(
     return max(0.0, centre - margin), min(1.0, centre + margin)
 
 
-def _is_success(
-    kind: str,
-    env: GenesisModelEnv,
-    *,
-    initial_cup_position: np.ndarray,
-    threshold: float,
-) -> bool:
-    if kind == "none":
-        return False
-    if kind == "contact":
-        return bool(get_policy_observation(env.bundle)["contact_mask"].any())
-
-    displacement = _cup_position(env) - initial_cup_position
-    if kind == "cup-move":
-        return bool(np.linalg.norm(displacement) >= threshold)
-    if kind == "cup-lift":
-        if displacement[2] + 1e-9 < threshold:
-            return False
-        if str(env.task_cfg["task_id"]) == "lift_thermal":
-            temperatures = np.asarray(
-                get_policy_observation(env.bundle)["fingertip_temp"],
-                dtype=np.float64,
-            ).reshape(-1)
-            temperature_limit = float(
-                env.task_cfg["success"]["temperature"]
-            )
-            return bool(
-                temperatures.size > 0
-                and np.all(np.isfinite(temperatures))
-                and float(np.max(temperatures)) <= temperature_limit
-            )
-        return True
-    raise ValueError(f"unknown success kind: {kind}")
-
-
 def _video_frame(obs: dict[str, Any]) -> np.ndarray:
     """Base camera and wrist camera side by side (RGB uint8)."""
     images = obs["image"]
@@ -300,12 +250,6 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         max_steps=args.max_steps,
         show_viewer=args.show_viewer,
     )
-    success_threshold = (
-        float(env.task_cfg["success"]["min_lift_height_m"])
-        if args.success_threshold is None
-        else float(args.success_threshold)
-    )
-
     video_dir = Path(args.video_dir) if args.video_dir else None
     if video_dir is not None:
         video_dir.mkdir(parents=True, exist_ok=True)
@@ -320,6 +264,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         if video is not None:
             video.add(_video_frame(obs))
         initial_cup_position = _cup_position(env)
+        final_task_result: dict[str, Any] | None = None
         action_plan: deque[np.ndarray] = deque()
         inferred_chunks = 0
         success = False
@@ -347,14 +292,16 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 video.add(_video_frame(obs))
             cup_lift = float(_cup_position(env)[2] - initial_cup_position[2])
             max_cup_lift = max(max_cup_lift, cup_lift)
-            if bool(get_policy_observation(env.bundle)["contact_mask"].any()):
+            sensor = get_policy_observation(env.bundle)
+            if bool(sensor["contact_mask"].any()):
                 contact_steps += 1
-            success = _is_success(
-                args.success_kind,
-                env,
-                initial_cup_position=initial_cup_position,
-                threshold=success_threshold,
+            final_task_result = evaluate_lift_success(
+                env.task_cfg,
+                initial_target_z=initial_cup_position[2],
+                final_target_z=_cup_position(env)[2],
+                final_fingertip_temperatures_c=sensor["fingertip_temp"],
             )
+            success = bool(final_task_result["success"])
             if success and first_success_policy_step is None:
                 first_success_policy_step = int(env.policy_step)
             if success or done:
@@ -381,6 +328,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 get_policy_observation(env.bundle)["fingertip_temp"],
                 dtype=np.float64,
             ).tolist(),
+            "success_details": final_task_result,
         }
         if video_path is not None:
             row["video"] = str(video_path)
@@ -403,14 +351,12 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "seed": args.seed,
         "max_steps": args.max_steps,
         "replan_steps": args.replan_steps,
-        "num_sample_steps": args.num_sample_steps,
+        "success_criteria": env.task_cfg["success"],
         "episodes": episodes,
         "total_episodes": len(episodes),
         "successes": successes,
         "success_rate": success_rate,
         "success_rate_ci95": list(success_rate_ci95),
-        "success_kind": args.success_kind,
-        "success_threshold": success_threshold,
     }
     if args.output:
         path = Path(args.output)

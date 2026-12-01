@@ -111,6 +111,7 @@ cd models
 python server_policy.py \
   --config_name your_config \
   --checkpoint_dir /path/to/checkpoint \
+  --num_sample_steps 10 \
   --port 8000
 
 # 终端 2：在 Genesis 环境中执行闭环
@@ -119,10 +120,13 @@ python -m sim.lift_test \
   --host 127.0.0.1 --port 8000 \
   --split train --start 0 --episodes 10 \
   --replan-steps 5 \
-  --success-kind cup-lift \
-  --success-threshold 0.06 \
   --output datasets/lift_test_eval.json
 ```
+
+`--replan-steps 5` 表示每次模型推理得到一个 action chunk 后只执行前 5 步，
+然后用最新观测重新推理。`--num_sample_steps` 是服务端 flow-matching
+去噪采样步数，不是评测客户端参数。评测成功标准只读取 task YAML 的
+`success` 字段，不能在命令行覆盖。
 
 ## 环境
 

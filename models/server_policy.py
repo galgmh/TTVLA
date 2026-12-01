@@ -419,6 +419,7 @@ def load_policy(
         "action_horizon": model_config.action_horizon,
         "action_dim": model_config.action_dim,
         "pi05": model_config.pi05,
+        "num_sample_steps": int(num_sample_steps),
     }
     return Pi05Policy(
         model=model,
