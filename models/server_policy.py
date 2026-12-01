@@ -44,6 +44,8 @@ from pi05_model.model import PI0Pytorch
 from pi05_model.lora import inject_lora, load_lora_adapter
 from pi05_model.observation import Observation
 from pi05_model.preprocessing import IMAGE_RESOLUTION
+from thermal_model.config import ThermalPi0Config
+from thermal_model.model import ThermalPI0Pytorch
 from data.data_loader import (
     DataConfig,
     InjectDefaultPrompt,
@@ -188,6 +190,7 @@ class Pi05Policy:
         device: torch.device,
         num_sample_steps: int = 10,
         metadata: dict[str, Any] | None = None,
+        thermal_enabled: bool = False,
     ) -> None:
         self._model = model
         self._input_transforms = list(input_transforms)
@@ -195,6 +198,7 @@ class Pi05Policy:
         self._device = device
         self._num_sample_steps = int(num_sample_steps)
         self._metadata = metadata or {}
+        self._thermal_enabled = bool(thermal_enabled)
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -203,6 +207,18 @@ class Pi05Policy:
     @torch.no_grad()
     def infer(self, obs: dict[str, Any]) -> dict[str, Any]:
         sample = dict(obs)
+        reset_thermal_memory = bool(
+            np.asarray(sample.pop("thermal_reset_memory", False)).item()
+        )
+        if reset_thermal_memory and self._thermal_enabled:
+            self._model.reset_thermal_memory(1)
+
+        # Accept both flattened sim keys and the names expected by data RepackTransform.
+        for short_key in ("thermal_window", "thermal_window_time_mask"):
+            long_key = f"observation.{short_key}"
+            if long_key not in sample and short_key in sample:
+                sample[long_key] = sample[short_key]
+
         prompt = sample["prompt"]
         for t in self._input_transforms:
             sample = t(sample)
@@ -211,11 +227,33 @@ class Pi05Policy:
                 sample["prompt"] = prompt
 
         observation = self._sample_to_observation(sample)
+        if self._thermal_enabled:
+            missing = [
+                name
+                for name in ("thermal_window", "thermal_window_time_mask")
+                if getattr(observation, name, None) is None
+            ]
+            if missing:
+                raise ValueError(
+                    "--enable_thermal requires observation."
+                    + "/observation.".join(missing)
+                )
 
         start = time.monotonic()
-        actions = self._model.sample_actions(
-            self._device, observation, num_steps=self._num_sample_steps
-        )
+        thermal_diagnostics = None
+        if self._thermal_enabled:
+            actions, thermal_diagnostics = self._model.sample_actions(
+                self._device,
+                observation,
+                num_steps=self._num_sample_steps,
+                return_diagnostics=True,
+            )
+        else:
+            actions = self._model.sample_actions(
+                self._device,
+                observation,
+                num_steps=self._num_sample_steps,
+            )
         infer_ms = (time.monotonic() - start) * 1000.0
 
         actions_np = actions[0].detach().to(torch.float32).cpu().numpy()
@@ -225,6 +263,11 @@ class Pi05Policy:
         }
         for t in self._output_transforms:
             outputs = t(outputs)
+        if thermal_diagnostics:
+            outputs["thermal"] = {
+                key: value[0].detach().to(torch.float32).cpu().numpy()
+                for key, value in thermal_diagnostics.items()
+            }
         outputs["policy_timing"] = {"infer_ms": infer_ms}
         return outputs
 
@@ -249,6 +292,21 @@ class Pi05Policy:
         tokens = torch.from_numpy(np.ascontiguousarray(sample["tokenized_prompt"])).to(torch.long).to(device)[None, ...]
         tokens_mask = torch.from_numpy(np.ascontiguousarray(sample["tokenized_prompt_mask"])).to(torch.bool).to(device)[None, ...]
 
+        thermal_window = (
+            None
+            if "thermal_window" not in sample
+            else torch.from_numpy(np.ascontiguousarray(sample["thermal_window"]))
+            .to(torch.float32)
+            .to(device)[None, ...]
+        )
+        thermal_window_time_mask = (
+            None
+            if "thermal_window_time_mask" not in sample
+            else torch.from_numpy(
+                np.ascontiguousarray(sample["thermal_window_time_mask"], dtype=bool)
+            ).to(device)[None, ...]
+        )
+
         return Observation(
             images=images,
             image_masks=image_masks,
@@ -257,6 +315,8 @@ class Pi05Policy:
             tokenized_prompt_mask=tokens_mask,
             token_ar_mask=None,
             token_loss_mask=None,
+            thermal_window=thermal_window,
+            thermal_window_time_mask=thermal_window_time_mask,
         )
 
 
@@ -339,6 +399,7 @@ def load_policy(
     device: str | None = None,
     num_sample_steps: int = 10,
     pytorch_inference_precision: str = "bfloat16",
+    enable_thermal: bool = False,
 ) -> Pi05Policy:
     from configs.configs import ALLCONFIGS
 
@@ -351,6 +412,29 @@ def load_policy(
     data_config: DataConfig = bundle["data_config"]
     model_config: Pi0Config = bundle["model_config"]
     train_config = bundle["train_config"]
+    configured_thermal = bundle.get("thermal_config")
+    if configured_thermal is None:
+        thermal_config = ThermalPi0Config(enabled=enable_thermal)
+    elif isinstance(configured_thermal, dict):
+        thermal_config = ThermalPi0Config(**configured_thermal)
+    elif isinstance(configured_thermal, ThermalPi0Config):
+        thermal_config = configured_thermal
+    else:
+        raise TypeError(
+            f"{config_name}.thermal_config must be ThermalPi0Config or dict"
+        )
+    if enable_thermal:
+        if data_config.thermal_window_size is None:
+            raise ValueError(
+                f"--enable_thermal requires a thermal DataConfig; "
+                f"{config_name!r} has thermal_window_size=None"
+            )
+        thermal_config = dataclasses.replace(
+            thermal_config,
+            enabled=True,
+            window_size=data_config.thermal_window_size,
+            signal_dim=data_config.thermal_signal_dim,
+        )
 
     # Training-time `create_data_loader` hydrates norm stats from `norm_stats_dir`;
     # the server uses `data_config.norm_stats` directly, so load them here.
@@ -380,8 +464,19 @@ def load_policy(
     torch_device = torch.device(device)
 
     object.__setattr__(model_config, "dtype", pytorch_inference_precision)
-    logging.info(f"Building PI0Pytorch on {torch_device} (dtype={model_config.dtype})")
-    model = PI0Pytorch(model_config).to(torch_device)
+    model_class = "ThermalPI0Pytorch" if enable_thermal else "PI0Pytorch"
+    logging.info(
+        f"Building {model_class} on {torch_device} (dtype={model_config.dtype})"
+    )
+    if enable_thermal:
+        model = ThermalPI0Pytorch(
+            model_config,
+            thermal_config,
+            thermal_num_heads=int(bundle.get("thermal_num_heads", 8)),
+            thermal_dropout=float(bundle.get("thermal_dropout", 0.0)),
+        ).to(torch_device)
+    else:
+        model = PI0Pytorch(model_config).to(torch_device)
 
     checkpoint_dir = pathlib.Path(checkpoint_dir)
     weights_path = checkpoint_dir / "model.safetensors"
@@ -395,7 +490,21 @@ def load_policy(
         if not base_path.is_file():
             raise FileNotFoundError(f"LoRA base model not found at {base_path}")
         logging.info(f"Loading LoRA base weights from {base_path}")
-        safetensors.torch.load_model(model, str(base_path), device=str(torch_device))
+        missing, unexpected = safetensors.torch.load_model(
+            model,
+            str(base_path),
+            strict=False,
+            device=str(torch_device),
+        )
+        if enable_thermal:
+            missing = [
+                name for name in missing if not name.startswith("thermal_encoder.")
+            ]
+        if missing or unexpected:
+            raise RuntimeError(
+                "Pi0.5 base checkpoint mismatch: "
+                f"missing={missing}, unexpected={unexpected}"
+            )
         inject_lora(model, train_config.lora)
         load_lora_adapter(model, checkpoint_dir)
         logging.info(f"Loaded LoRA adapter from {adapter_path}")
@@ -420,6 +529,13 @@ def load_policy(
         "action_dim": model_config.action_dim,
         "pi05": model_config.pi05,
         "num_sample_steps": int(num_sample_steps),
+        "thermal_enabled": bool(enable_thermal),
+        "thermal_window_size": (
+            thermal_config.window_size if enable_thermal else None
+        ),
+        "thermal_signal_dim": (
+            thermal_config.signal_dim if enable_thermal else None
+        ),
     }
     return Pi05Policy(
         model=model,
@@ -428,6 +544,7 @@ def load_policy(
         device=torch_device,
         num_sample_steps=num_sample_steps,
         metadata=metadata,
+        thermal_enabled=enable_thermal,
     )
 
 
@@ -460,6 +577,9 @@ class Args:
     # Torch device override (e.g. "cuda:0"). Auto-detects when None.
     device: str | None = None
 
+    # Enable the state-only thermal branch and require thermal_window inputs.
+    enable_thermal: bool = False
+
 
 def main(args: Args) -> None:
     init_logging()
@@ -471,6 +591,7 @@ def main(args: Args) -> None:
         device=args.device,
         num_sample_steps=args.num_sample_steps,
         pytorch_inference_precision=args.pytorch_inference_precision,
+        enable_thermal=args.enable_thermal,
     )
 
     hostname = socket.gethostname()

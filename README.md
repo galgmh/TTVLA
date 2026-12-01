@@ -129,6 +129,40 @@ python -m sim.lift_test \
 去噪采样步数，不是评测客户端参数。评测成功标准只读取 task YAML 的
 `success` 字段，不能在命令行覆盖。
 
+热觉策略服务需要在相同命令中启用热觉模型：
+
+```bash
+python server_policy.py \
+  --config_name thermal_lift_mix_lora \
+  --checkpoint_dir /path/to/thermal_checkpoint \
+  --enable_thermal \
+  --port 8000
+```
+
+启用后，每个请求必须包含：
+
+```text
+observation.thermal_window              [25,12] float32
+observation.thermal_window_time_mask    [25]    bool
+```
+
+每个 episode 的第一次请求额外发送：
+
+```text
+thermal_reset_memory: true
+```
+
+用于清空服务端接触 MemoryBank。响应会额外包含：
+
+```text
+thermal.contact_probability
+thermal.contact_temp_c
+thermal.contact_temp_logvar
+thermal.thermal_prefix_norm
+```
+
+`sim/lift_test.py` 已自动发送热窗口，并在每个新 episode 首次推理时请求重置。
+
 ## 环境
 
 ```bash

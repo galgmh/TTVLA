@@ -182,23 +182,26 @@ def _load_dense_weights(model: ThermalPI0Pytorch, weight_dir: str, device: torch
     path = pathlib.Path(weight_dir) / "model.safetensors"
     if not path.is_file():
         raise FileNotFoundError(f"PyTorch base checkpoint not found: {path}")
-    state = safetensors.torch.load_file(str(path), device=str(device))
-    load_result = model.load_state_dict(state, strict=False)
+    missing_keys, unexpected_keys = safetensors.torch.load_model(
+        model,
+        str(path),
+        strict=False,
+        device=str(device),
+    )
     thermal_missing = [
-        name for name in load_result.missing_keys if name.startswith("thermal_encoder.")
+        name for name in missing_keys if name.startswith("thermal_encoder.")
     ]
     other_missing = [
-        name for name in load_result.missing_keys if not name.startswith("thermal_encoder.")
+        name for name in missing_keys if not name.startswith("thermal_encoder.")
     ]
-    if load_result.unexpected_keys or other_missing:
+    if unexpected_keys or other_missing:
         raise RuntimeError(
             "Base checkpoint does not match Pi0.5: "
-            f"unexpected={load_result.unexpected_keys}, "
+            f"unexpected={unexpected_keys}, "
             f"missing_non_thermal={other_missing}"
         )
     logging.info(
-        "Loaded %d dense Pi0.5 tensors; %d new thermal tensors remain initialized",
-        len(state),
+        "Loaded dense Pi0.5 tensors; %d new thermal tensors remain initialized",
         len(thermal_missing),
     )
 

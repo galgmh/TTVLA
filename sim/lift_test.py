@@ -132,11 +132,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _to_model_observation(obs: dict[str, Any], *, task_index: int) -> dict[str, Any]:
+def _to_model_observation(
+    obs: dict[str, Any],
+    *,
+    task_index: int,
+    thermal_reset_memory: bool = False,
+) -> dict[str, Any]:
     """Convert GenesisModelEnv output to models's raw repack keys."""
     base = np.asarray(obs["image"]["base_0_rgb"], dtype=np.uint8)
     wrist = np.asarray(obs["image"]["left_wrist_0_rgb"], dtype=np.uint8)
-    return {
+    model_obs = {
         "observation.images.up": np.ascontiguousarray(base.transpose(2, 0, 1)),
         "observation.images.side": np.ascontiguousarray(wrist.transpose(2, 0, 1)),
         "observation.state": np.asarray(obs["state"], dtype=np.float32),
@@ -146,7 +151,19 @@ def _to_model_observation(obs: dict[str, Any], *, task_index: int) -> dict[str, 
         "action": np.zeros(7, dtype=np.float32),
         "task_index": np.int64(task_index),
         "prompt": str(obs["prompt"]),
+        "thermal_reset_memory": bool(thermal_reset_memory),
     }
+    if obs.get("thermal_window") is not None:
+        model_obs["observation.thermal_window"] = np.asarray(
+            obs["thermal_window"],
+            dtype=np.float32,
+        )
+    if obs.get("thermal_window_time_mask") is not None:
+        model_obs["observation.thermal_window_time_mask"] = np.asarray(
+            obs["thermal_window_time_mask"],
+            dtype=np.bool_,
+        )
+    return model_obs
 
 
 def _action_chunk(result: dict[str, Any], *, action_dim: int) -> np.ndarray:
@@ -266,6 +283,8 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         initial_cup_position = _cup_position(env)
         final_task_result: dict[str, Any] | None = None
         action_plan: deque[np.ndarray] = deque()
+        reset_thermal_memory = True
+        latest_thermal_diagnostics: dict[str, Any] | None = None
         inferred_chunks = 0
         success = False
         first_success_policy_step: int | None = None
@@ -275,8 +294,18 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
 
         while not env.done:
             if not action_plan:
-                model_obs = _to_model_observation(obs, task_index=args.task_index)
+                model_obs = _to_model_observation(
+                    obs,
+                    task_index=args.task_index,
+                    thermal_reset_memory=reset_thermal_memory,
+                )
                 result = client.infer(model_obs)
+                reset_thermal_memory = False
+                if result.get("thermal") is not None:
+                    latest_thermal_diagnostics = {
+                        key: np.asarray(value).tolist()
+                        for key, value in result["thermal"].items()
+                    }
                 chunk = _action_chunk(result, action_dim=args.action_dim)
                 if chunk.shape[0] < args.replan_steps:
                     raise ValueError(
@@ -329,6 +358,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 dtype=np.float64,
             ).tolist(),
             "success_details": final_task_result,
+            "thermal_diagnostics": latest_thermal_diagnostics,
         }
         if video_path is not None:
             row["video"] = str(video_path)
