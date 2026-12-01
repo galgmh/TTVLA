@@ -60,7 +60,6 @@ from pi05_model.lora import (
 from pi05_model.observation import Observation
 from thermal_model.config import ThermalPi0Config
 from thermal_model.model import ThermalPI0Pytorch
-from thermal_model.pi05_training.finetune import configure_stage
 
 
 @dataclasses.dataclass(frozen=False)
@@ -70,12 +69,8 @@ class ThermalTrainConfig(TrainConfig):
     thermal_config: ThermalPi0Config = dataclasses.field(
         default_factory=lambda: ThermalPi0Config(enabled=True)
     )
-    thermal_stage: int | None = None
     thermal_num_heads: int = 8
     thermal_dropout: float = 0.0
-    thermal_loss_weights: dict[str, float] = dataclasses.field(
-        default_factory=dict
-    )
     thermal_encoder_weight_path: str | None = None
 
 
@@ -83,10 +78,8 @@ def _thermal_train_config(
     source: TrainConfig,
     *,
     thermal_config: ThermalPi0Config,
-    thermal_stage: int | None,
     thermal_num_heads: int,
     thermal_dropout: float,
-    thermal_loss_weights: Mapping[str, float],
     thermal_encoder_weight_path: str | None,
 ) -> ThermalTrainConfig:
     values = {
@@ -96,10 +89,8 @@ def _thermal_train_config(
     return ThermalTrainConfig(
         **values,
         thermal_config=thermal_config,
-        thermal_stage=thermal_stage,
         thermal_num_heads=thermal_num_heads,
         thermal_dropout=thermal_dropout,
-        thermal_loss_weights=dict(thermal_loss_weights),
         thermal_encoder_weight_path=thermal_encoder_weight_path,
     )
 
@@ -287,27 +278,10 @@ def _enable_thermal_flow_parameters(model: ThermalPI0Pytorch) -> int:
     return count
 
 
-def _freeze_thermal_auxiliary_heads(model: ThermalPI0Pytorch) -> None:
-    """Keep unused supervised heads out of a flow-only DDP graph."""
-    auxiliary_heads = (
-        ".temp_mean_head.",
-        ".temp_logvar_head.",
-        ".valid_head.",
-    )
-    for name, parameter in model.named_parameters():
-        if name.startswith("thermal_encoder.") and any(
-            head in name for head in auxiliary_heads
-        ):
-            parameter.requires_grad_(False)
-
-
 def _configure_thermal_trainability(
     model: ThermalPI0Pytorch,
     config: ThermalTrainConfig,
 ) -> None:
-    if config.lora.enabled and config.thermal_stage is not None:
-        raise ValueError("LoRA training and thermal_stage cannot be enabled together")
-
     if config.lora.enabled:
         replaced = inject_lora(model, config.lora)
         counts = configure_lora_training(model, config.lora)
@@ -318,10 +292,6 @@ def _configure_thermal_trainability(
             counts,
             thermal_parameters,
         )
-    elif config.thermal_stage is not None:
-        counts = configure_stage(model, config.thermal_stage)
-        _freeze_thermal_auxiliary_heads(model)
-        logging.info("Configured thermal stage %d: %s", config.thermal_stage, counts)
     else:
         freeze_model(model, config)
         _enable_thermal_flow_parameters(model)
@@ -398,7 +368,6 @@ def train_thermal_loop(config: ThermalTrainConfig) -> None:
     model = ThermalPI0Pytorch(
         config.model_config,
         config.thermal_config,
-        thermal_loss_weights=config.thermal_loss_weights,
         thermal_num_heads=config.thermal_num_heads,
         thermal_dropout=config.thermal_dropout,
     ).to(device)
@@ -622,7 +591,6 @@ def main(
     config_name: str,
     run_dir: str | None = None,
     exp_name: str | None = None,
-    thermal_stage: int | None = None,
     thermal_window_size: int | None = None,
     thermal_signal_dim: int | None = None,
     thermal_num_heads: int | None = None,
@@ -653,8 +621,6 @@ def main(
     if thermal_signal_dim is not None:
         thermal_overrides["signal_dim"] = thermal_signal_dim
     thermal_config = dataclasses.replace(configured_thermal, **thermal_overrides)
-    if thermal_stage is None:
-        thermal_stage = bundle.get("thermal_stage")
     if thermal_num_heads is None:
         thermal_num_heads = int(bundle.get("thermal_num_heads", 8))
     if thermal_dropout is None:
@@ -667,10 +633,8 @@ def main(
     config = _thermal_train_config(
         base_train_config,
         thermal_config=thermal_config,
-        thermal_stage=thermal_stage,
         thermal_num_heads=thermal_num_heads,
         thermal_dropout=thermal_dropout,
-        thermal_loss_weights={},
         thermal_encoder_weight_path=thermal_encoder_weight_path,
     )
     if run_dir is not None:

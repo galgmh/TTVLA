@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import torch
 import torch.nn.functional as F  # noqa: N812
@@ -21,12 +21,8 @@ from thermal_model.config import ThermalPi0Config
 from thermal_model.contact_encoder import ThermalContactEncoder
 from thermal_model.memory_bank import ThermalMemoryBank
 from thermal_model.observation import IntegratedThermalOutput
-from thermal_model.pi05_training.losses import compute_thermal_losses
 from thermal_model.prefix_adapter import ThermalPrefixAdapter
 from thermal_model.spatial_memory import StateContactTokenBuilder, ThermalSpatialMemory
-
-if TYPE_CHECKING:
-    from thermal_model.pi05_training.labels import ThermalSupervision
 
 
 class IntegratedThermalEncoder(nn.Module):
@@ -149,7 +145,6 @@ class ThermalPI0Pytorch(PI0Pytorch):
         config: Pi0Config,
         thermal_config: ThermalPi0Config | Mapping[str, Any] | None = None,
         *,
-        thermal_loss_weights: Mapping[str, float] | None = None,
         thermal_num_heads: int = 8,
         thermal_dropout: float = 0.0,
     ) -> None:
@@ -160,7 +155,6 @@ class ThermalPI0Pytorch(PI0Pytorch):
         resolved_thermal_config = self._resolve_thermal_config(thermal_config)
         self.thermal_config = resolved_thermal_config
         self.thermal_encoder: IntegratedThermalEncoder | None = None
-        self.thermal_loss_weights = dict(thermal_loss_weights or {})
 
         if resolved_thermal_config.enabled:
             paligemma_width = int(
@@ -381,33 +375,15 @@ class ThermalPI0Pytorch(PI0Pytorch):
         )
         return loss
 
-    def _thermal_loss_dict(
-        self,
-        thermal_output: IntegratedThermalOutput,
-        supervision: ThermalSupervision,
-    ) -> dict[str, torch.Tensor]:
-        terms = compute_thermal_losses(
-            thermal_output,
-            supervision,
-            self.thermal_loss_weights,
-        )
-        losses = dict(terms)
-        for name in ("contact_temp", "contact_valid"):
-            losses[f"weighted_{name}"] = (
-                terms[name] * float(self.thermal_loss_weights.get(name, 1.0))
-            )
-        return losses
-
     def compute_loss_dict(
         self,
         observation,
         actions: torch.Tensor,
-        supervision: ThermalSupervision | None = None,
         *,
         noise: torch.Tensor | None = None,
         time: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
-        """计算 flow loss 和可选热觉辅助 loss，供分阶段训练直接使用。"""
+        """Return the thermal flow-matching loss used by fine-tuning."""
         if self.thermal_encoder is None:
             flow = super().forward(
                 observation,
@@ -417,41 +393,14 @@ class ThermalPI0Pytorch(PI0Pytorch):
             ).mean()
             return {"flow": flow, "total": flow}
 
-        flow_elements, thermal_output = self._forward_thermal_flow(
+        flow_elements, _ = self._forward_thermal_flow(
             observation,
             actions,
             noise=noise,
             time=time,
         )
         flow = flow_elements.mean()
-        losses: dict[str, torch.Tensor] = {"flow": flow}
-        if supervision is not None:
-            losses.update(self._thermal_loss_dict(thermal_output, supervision))
-            losses["total"] = (
-                flow
-                + losses["weighted_contact_temp"]
-                + losses["weighted_contact_valid"]
-            )
-        else:
-            losses["total"] = flow
-        return losses
-
-    def compute_thermal_only_loss_dict(
-        self,
-        observation,
-        supervision: ThermalSupervision | None,
-    ) -> dict[str, torch.Tensor]:
-        """只计算热觉监督项，用于编码器/热觉分支的独立优化。"""
-        if self.thermal_encoder is None:
-            raise RuntimeError("thermal_encoder 未启用")
-        if supervision is None:
-            raise ValueError("缺少 ThermalSupervision，无法计算热觉辅助损失")
-        thermal_output = self._encode_thermal(observation, update_memory=False)
-        losses = self._thermal_loss_dict(thermal_output, supervision)
-        losses["total"] = (
-            losses["weighted_contact_temp"] + losses["weighted_contact_valid"]
-        )
-        return losses
+        return {"flow": flow, "total": flow}
 
     @staticmethod
     def _thermal_diagnostics(

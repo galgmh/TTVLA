@@ -135,8 +135,8 @@ contact latent + state feature
 ```
 
 `StateContactTokenBuilder` 的 state encoder 和融合层都从 Pi0.5 flow loss
-端到端训练。温度均值、方差和有效性仍由接触编码器独立输出，分别用于可选
-辅助损失、接触事件状态机和诊断。
+端到端训练。温度均值、方差和有效性仍由接触编码器独立输出，仅用于诊断；
+当前 `finetune_thermal.py` 不导入辅助监督或预训练模块。
 
 ## 接触事件和长期记忆
 
@@ -261,7 +261,7 @@ Action Expert
   -> action output [B,H,32]
 ```
 
-热觉分支只增加 prefix token 和辅助 loss，不改变 Action Expert 输出维度。
+热觉分支只增加 prefix token，不改变 Action Expert 输出维度。
 
 ## 独立运行
 

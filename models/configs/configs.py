@@ -280,7 +280,6 @@ ALLCONFIGS = {
         "model_config": MODEL_CONFIG,
         "train_config": THERMAL_LIFT_MIX_LORA_TRAIN,
         "thermal_config": THERMAL_PI05_CONFIG,
-        "thermal_stage": None,
         "thermal_num_heads": 8,
         "thermal_dropout": 0.0,
         "thermal_encoder_weight_path": None,
