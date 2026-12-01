@@ -1,8 +1,10 @@
 # Thermal Model Architecture
 
-`thermal_model/` 是独立的热触觉模型包，目录组织参考同级的
-`pi05_model/`。当前版本**尚未接入** `pi05_model`、`finetune_new.py` 或
-`server_policy.py`，可以单独开发、训练和检查。
+`thermal_model/` 是热触觉模型包，目录组织参考同级的
+`pi05_model/`。`model.py` 已提供 `ThermalPI0Pytorch`，直接继承
+`PI0Pytorch` 并完成热觉 prefix 接入；`finetune_thermal.py` 负责训练侧
+热窗口、关节状态 FK 和模型装配。`server_policy.py` 尚未提供热觉模型的
+服务端装配入口。
 
 ## 目录
 
@@ -97,20 +99,8 @@ right_force_y
 right_force_z
 ```
 
-模型不再单独接收传感器 xyz/normal。`state` 通过固定的机器人正向运动学得到：
-
-```text
-state [B,8]
-  -> arm FK
-  -> hand/TCP pose
-  -> left/right finger transforms
-  -> left/right pad positions [B,2,3]
-  -> left/right pad normals   [B,2,3]
-```
-
-训练、Genesis 部署和真实机器人必须注入同一个 `FingertipGeometryProvider`。
-当前 `sim/model_env.py` 提供 Genesis FK 对应实现；真实机器人应使用相同 URDF
-和指垫几何实现该接口。
+最终 Thermal-π0.5 路径不使用机器人参数或正向运动学。状态直接进入可学习
+state encoder；模型不需要指垫位置、法向、link 名称或机器人 URDF。
 
 ## 当前窗口编码
 
@@ -131,23 +121,22 @@ thermal_window [B,L,12]
 ## 当前接触 token
 
 ```text
-contact latent
-  + Fourier(left/right pad positions)
-  + left/right pad normals
-  -> ContactTokenBuilder
+thermal_window
+  -> ThermalContactEncoder
+  -> contact latent [B,D]
+
+state [B,8]
+  -> StateContactTokenBuilder.state_encoder
+  -> state feature [B,H]
+
+contact latent + state feature
+  -> StateContactTokenBuilder.fusion
   -> current contact token [B,D]
 ```
 
-两个指垫位置使用 `12 * fourier_bands` 维 Fourier 特征，两个法向共 6 维。
-因此 ContactTokenBuilder 输入维度为：
-
-```text
-thermal_latent_dim + 12 * fourier_bands + 6
-```
-
-位置和法向用于表达“热觉读数来自左右哪个指垫、在何处”，不包含热区类别标签。
-温度均值、方差和有效性仍由编码器独立输出，分别用于辅助损失、接触事件状态机
-和诊断。
+`StateContactTokenBuilder` 的 state encoder 和融合层都从 Pi0.5 flow loss
+端到端训练。温度均值、方差和有效性仍由接触编码器独立输出，分别用于可选
+辅助损失、接触事件状态机和诊断。
 
 ## 接触事件和长期记忆
 
@@ -197,7 +186,7 @@ spatial latent [B,M,D]
 
 ## 训练边界
 
-空间预训练在 `spatial_pretraining/` 中完成：
+旧版独立空间预训练仍保留在 `spatial_pretraining/` 中，可通过带几何的数据训练：
 
 ```text
 冻结接触编码器
@@ -207,10 +196,10 @@ spatial latent [B,M,D]
   -> field temperature Gaussian NLL
 ```
 
-训练完成后只把 `contact_builder` 和 `spatial_memory` 的在线表示接入最终模型。
-`SpatialFieldDecoder` 和 `GlobalSkillAuxHead` 保留在预训练包中，不进入
-π0.5 在线前向。π0.5 接入后只使用最终模型输出的 prefix，并可将接触温度和
-有效性作为训练侧辅助项。
+最终 Thermal-π0.5 使用独立的 `StateContactTokenBuilder` 和
+`ThermalSpatialMemory`，从 8 维 state 端到端学习 contact/spatial token。
+旧版 `ContactTokenBuilder` 只用于上述带几何空间预训练；
+`SpatialFieldDecoder` 和 `GlobalSkillAuxHead` 不进入 π0.5 在线前向。
 
 ## 数据流
 
@@ -229,8 +218,9 @@ sim ThermalContact HDF5
 所有窗口直接来自源数据，`mask` 全为 True。非接触样本的温度标签为 `NaN`，
 只监督接触有效性。
 
-空间预训练由 `spatial_pretraining/prepare_dataset.py` 在 v3 窗口末端补充
-左右指垫位置/法向、接触区域和四个热区查询点，生成 `thermal-spatial-v2`。训练加载
+旧版空间预训练由 `spatial_pretraining/prepare_dataset.py` 在 v3 窗口末端补充
+左右指垫位置/法向、接触区域和四个热区查询点，生成 `thermal-spatial-v2`。该路径
+不属于最终 Thermal-π0.5 在线模型。训练加载
 已训练的接触编码器，默认冻结编码器，只训练 ContactTokenBuilder、
 ThermalSpatialMemory 和训练期辅助 SpatialFieldDecoder。
 数据按 episode 和 `end_sensor_index` 排序去重，`episode_offsets` 给出每条
@@ -251,15 +241,17 @@ Gaussian NLL 直接使用该有界值，不再在 loss 内依赖零梯度 `clamp
 
 ## 当前集成边界
 
-当前不会发生：
+模型层已经建立以下继承关系：
 
 ```text
-pi05_model -> thermal_model
-finetune_new.py -> thermal_model
-server_policy.py -> thermal_model
+pi05_model.PI0Pytorch
+  -> thermal_model.ThermalPI0Pytorch
+       image + language prefix
+       + IntegratedThermalEncoder thermal prefix
 ```
 
-未来接入点应保持为：
+当前 `finetune_new.py` 和 `server_policy.py` 仍只装配纯 `PI0Pytorch`。
+热觉训练通过同级 `finetune_thermal.py` 装配 `ThermalPI0Pytorch`。接入点保持为：
 
 ```text
 pi05_model

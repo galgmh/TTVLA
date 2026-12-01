@@ -1,9 +1,6 @@
-"""热觉特征与指尖几何接口。"""
+"""热觉窗口特征构造。"""
 
 from __future__ import annotations
-
-from dataclasses import dataclass
-from typing import Any, Protocol
 
 import numpy as np
 
@@ -24,20 +21,6 @@ ENCODER_INPUT_CHANNELS = (
     "force_right_y",
     "force_right_z",
 )
-
-
-@dataclass(frozen=True)
-class FingertipGeometry:
-    """Fixed-FK outputs for both pads, both shaped [B,2,3]."""
-
-    positions_base: Any
-    normals_base: Any
-
-
-class FingertipGeometryProvider(Protocol):
-    """Map raw robot state ``[B,8]`` to left/right pad geometry."""
-
-    def __call__(self, state: Any) -> FingertipGeometry: ...
 
 
 def _rate(values: np.ndarray, dt: float) -> np.ndarray:
@@ -75,7 +58,5 @@ def frame_features(arrays: dict[str, np.ndarray], *, dt: float) -> np.ndarray:
 
 __all__ = [
     "ENCODER_INPUT_CHANNELS",
-    "FingertipGeometry",
-    "FingertipGeometryProvider",
     "frame_features",
 ]

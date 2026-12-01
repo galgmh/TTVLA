@@ -1,0 +1,731 @@
+{
+  "host": "127.0.0.1",
+  "port": 18000,
+  "server_metadata": {
+    "config_name": "lift_mix_lora",
+    "checkpoint_dir": "/root/autodl-fs/runs/lift_mix_lora/checkpoints/6000",
+    "action_horizon": 10,
+    "action_dim": 32,
+    "pi05": true
+  },
+  "task_config": "sim/configs/tasks/lift_thermal.yaml",
+  "split": "train",
+  "start": 0,
+  "episodes_requested": 20,
+  "seed": 42,
+  "max_steps": 900,
+  "replan_steps": 5,
+  "success_criteria": {
+    "min_lift_height_m": 0.1,
+    "temperature": 45.0
+  },
+  "episodes": [
+    {
+      "index": 0,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.008445143699645996,
+      "contact_steps": 36,
+      "mean_action_norm": 0.08711861606687307,
+      "initial_cup_position": [
+        0.40421104431152344,
+        -0.03044925630092621,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.4163796603679657,
+        -0.016482461243867874,
+        0.4599730372428894
+      ],
+      "final_fingertip_temperature_c": [
+        28.11704444885254,
+        30.426658630371094
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -2.6971101760864258e-05,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 30.426658630371094,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0000.mp4"
+    },
+    {
+      "index": 1,
+      "success": true,
+      "policy_steps": 243,
+      "sim_time_s": 12.1500000000005,
+      "inferred_chunks": 49,
+      "first_success_policy_step": 243,
+      "max_cup_lift_m": 0.10005035996437073,
+      "contact_steps": 84,
+      "mean_action_norm": 0.07570577602940823,
+      "initial_cup_position": [
+        0.31799983978271484,
+        0.011553305201232433,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.31938570737838745,
+        0.027228420600295067,
+        0.560050368309021
+      ],
+      "final_fingertip_temperature_c": [
+        31.0057373046875,
+        31.10114097595215
+      ],
+      "success_details": {
+        "success": true,
+        "height_success": true,
+        "lift_height_m": 0.10005035996437073,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 31.10114097595215,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0001.mp4"
+    },
+    {
+      "index": 2,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.0014928579330444336,
+      "contact_steps": 73,
+      "mean_action_norm": 0.08563428464035193,
+      "initial_cup_position": [
+        0.39693427085876465,
+        0.023673197254538536,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.4414162337779999,
+        0.0628742203116417,
+        0.42993050813674927
+      ],
+      "final_fingertip_temperature_c": [
+        24.937349319458008,
+        27.534990310668945
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.030069500207901,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 27.534990310668945,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0002.mp4"
+    },
+    {
+      "index": 3,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.0061674416065216064,
+      "contact_steps": 3,
+      "mean_action_norm": 0.05498371151172453,
+      "initial_cup_position": [
+        0.36972203850746155,
+        0.034095399081707,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.3697234094142914,
+        0.033089034259319305,
+        0.4661674499511719
+      ],
+      "final_fingertip_temperature_c": [
+        26.10614776611328,
+        24.971097946166992
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": 0.0061674416065216064,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 26.10614776611328,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0003.mp4"
+    },
+    {
+      "index": 4,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.002207517623901367,
+      "contact_steps": 827,
+      "mean_action_norm": 0.0597452627784676,
+      "initial_cup_position": [
+        0.46650049090385437,
+        0.03981619328260422,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.47140708565711975,
+        0.044292036443948746,
+        0.46219387650489807
+      ],
+      "final_fingertip_temperature_c": [
+        39.078369140625,
+        39.078369140625
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": 0.0021938681602478027,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 39.078369140625,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0004.mp4"
+    },
+    {
+      "index": 5,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.0,
+      "contact_steps": 0,
+      "mean_action_norm": 0.0813793794107106,
+      "initial_cup_position": [
+        0.374653160572052,
+        0.0109617430716753,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.374653160572052,
+        0.010961748659610748,
+        0.45997822284698486
+      ],
+      "final_fingertip_temperature_c": [
+        24.9802303314209,
+        24.9802303314209
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -2.1785497665405273e-05,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 24.9802303314209,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0005.mp4"
+    },
+    {
+      "index": 6,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.0013160109519958496,
+      "contact_steps": 22,
+      "mean_action_norm": 0.08508907241125901,
+      "initial_cup_position": [
+        0.31795749068260193,
+        -0.015707066282629967,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.3185619115829468,
+        -0.003985192626714706,
+        0.45997899770736694
+      ],
+      "final_fingertip_temperature_c": [
+        26.308565139770508,
+        26.105409622192383
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -2.1010637283325195e-05,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 26.308565139770508,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0006.mp4"
+    },
+    {
+      "index": 7,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.0,
+      "contact_steps": 0,
+      "mean_action_norm": 0.04137636086179151,
+      "initial_cup_position": [
+        0.3350484073162079,
+        -0.03653627634048462,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.3350484073162079,
+        -0.03653627261519432,
+        0.4599781632423401
+      ],
+      "final_fingertip_temperature_c": [
+        25.06694793701172,
+        24.974790573120117
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -2.1845102310180664e-05,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 25.06694793701172,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0007.mp4"
+    },
+    {
+      "index": 8,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.06652912497520447,
+      "contact_steps": 202,
+      "mean_action_norm": 0.040710192474847036,
+      "initial_cup_position": [
+        0.40740153193473816,
+        -0.009755657985806465,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.46270933747291565,
+        -0.14506663382053375,
+        0.42993098497390747
+      ],
+      "final_fingertip_temperature_c": [
+        27.10211753845215,
+        27.10211753845215
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.030069023370742798,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 27.10211753845215,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0008.mp4"
+    },
+    {
+      "index": 9,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.002714216709136963,
+      "contact_steps": 378,
+      "mean_action_norm": 0.027833629183264243,
+      "initial_cup_position": [
+        0.4733048379421234,
+        -0.04699021577835083,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.48320716619491577,
+        -0.08483738452196121,
+        0.42993101477622986
+      ],
+      "final_fingertip_temperature_c": [
+        32.10809326171875,
+        30.784957885742188
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.03006899356842041,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 32.10809326171875,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0009.mp4"
+    },
+    {
+      "index": 10,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.004598706960678101,
+      "contact_steps": 685,
+      "mean_action_norm": 0.06336325026634666,
+      "initial_cup_position": [
+        0.42840951681137085,
+        0.04057353734970093,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.42953047156333923,
+        0.04223413020372391,
+        0.46459871530532837
+      ],
+      "final_fingertip_temperature_c": [
+        31.57607078552246,
+        31.66526985168457
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": 0.004598706960678101,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 31.66526985168457,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0010.mp4"
+    },
+    {
+      "index": 11,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.058360546827316284,
+      "contact_steps": 509,
+      "mean_action_norm": 0.045870730372973616,
+      "initial_cup_position": [
+        0.49063050746917725,
+        0.017951952293515205,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.48965296149253845,
+        -0.00783566478639841,
+        0.5183605551719666
+      ],
+      "final_fingertip_temperature_c": [
+        26.40312957763672,
+        26.40312957763672
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": 0.058360546827316284,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 26.40312957763672,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0011.mp4"
+    },
+    {
+      "index": 12,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.007204294204711914,
+      "contact_steps": 845,
+      "mean_action_norm": 0.033489560872937245,
+      "initial_cup_position": [
+        0.3429322838783264,
+        -0.009783687070012093,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.3626803457736969,
+        0.013538137078285217,
+        0.4652520716190338
+      ],
+      "final_fingertip_temperature_c": [
+        33.053096771240234,
+        33.162906646728516
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": 0.005252063274383545,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 33.162906646728516,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0012.mp4"
+    },
+    {
+      "index": 13,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.03643620014190674,
+      "contact_steps": 69,
+      "mean_action_norm": 0.0874068544111732,
+      "initial_cup_position": [
+        0.47887006402015686,
+        0.007487551309168339,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.5301210284233093,
+        -0.010109540075063705,
+        0.4459798038005829
+      ],
+      "final_fingertip_temperature_c": [
+        26.020151138305664,
+        26.24641227722168
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.014020204544067383,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 26.24641227722168,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0013.mp4"
+    },
+    {
+      "index": 14,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.04214826226234436,
+      "contact_steps": 64,
+      "mean_action_norm": 0.05662312630874415,
+      "initial_cup_position": [
+        0.34416380524635315,
+        -0.017239555716514587,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.4016050398349762,
+        -0.039729293435811996,
+        0.42993050813674927
+      ],
+      "final_fingertip_temperature_c": [
+        33.741661071777344,
+        31.564781188964844
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.030069500207901,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 33.741661071777344,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0014.mp4"
+    },
+    {
+      "index": 15,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.00034800171852111816,
+      "contact_steps": 15,
+      "mean_action_norm": 0.15809145839677916,
+      "initial_cup_position": [
+        0.4444739818572998,
+        -0.039159782230854034,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.44448256492614746,
+        -0.03915352746844292,
+        0.45997822284698486
+      ],
+      "final_fingertip_temperature_c": [
+        30.066558837890625,
+        24.922428131103516
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -2.1785497665405273e-05,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 30.066558837890625,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0015.mp4"
+    },
+    {
+      "index": 16,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.005795836448669434,
+      "contact_steps": 517,
+      "mean_action_norm": 0.03668610036269658,
+      "initial_cup_position": [
+        0.3174726963043213,
+        0.024755239486694336,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.3177952170372009,
+        0.004820863250643015,
+        0.4651649594306946
+      ],
+      "final_fingertip_temperature_c": [
+        32.677703857421875,
+        32.677703857421875
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": 0.0051649510860443115,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 32.677703857421875,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0016.mp4"
+    },
+    {
+      "index": 17,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 4.124641418457031e-05,
+      "contact_steps": 22,
+      "mean_action_norm": 0.08057231933292415,
+      "initial_cup_position": [
+        0.3237744867801666,
+        0.037230994552373886,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.3258942663669586,
+        0.03641510754823685,
+        0.45997822284698486
+      ],
+      "final_fingertip_temperature_c": [
+        25.73529624938965,
+        26.282855987548828
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -2.1785497665405273e-05,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 26.282855987548828,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0017.mp4"
+    },
+    {
+      "index": 18,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.024248331785202026,
+      "contact_steps": 11,
+      "mean_action_norm": 0.08503942334610555,
+      "initial_cup_position": [
+        0.31650322675704956,
+        -0.004046401008963585,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.13355109095573425,
+        -0.08429484814405441,
+        0.42993053793907166
+      ],
+      "final_fingertip_temperature_c": [
+        26.122238159179688,
+        25.097837448120117
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.030069470405578613,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 26.122238159179688,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0018.mp4"
+    },
+    {
+      "index": 19,
+      "success": false,
+      "policy_steps": 900,
+      "sim_time_s": 45.00000000000457,
+      "inferred_chunks": 180,
+      "first_success_policy_step": null,
+      "max_cup_lift_m": 0.024536311626434326,
+      "contact_steps": 130,
+      "mean_action_norm": 0.05973207142204046,
+      "initial_cup_position": [
+        0.393022745847702,
+        -0.0033363625407218933,
+        0.46000000834465027
+      ],
+      "final_cup_position": [
+        0.47673362493515015,
+        -0.018012244254350662,
+        0.42993104457855225
+      ],
+      "final_fingertip_temperature_c": [
+        32.92546844482422,
+        27.7077693939209
+      ],
+      "success_details": {
+        "success": false,
+        "height_success": false,
+        "lift_height_m": -0.030068963766098022,
+        "required_lift_height_m": 0.1,
+        "temperature_success": true,
+        "max_fingertip_temperature_c": 32.92546844482422,
+        "required_max_temperature_c": 45.0
+      },
+      "video": "datasets/lift_thermal_videos_variant_0/episode_0019.mp4"
+    }
+  ],
+  "total_episodes": 20,
+  "successes": 1,
+  "success_rate": 0.05,
+  "success_rate_ci95": [
+    0.008881448800795402,
+    0.23613119344674205
+  ]
+}

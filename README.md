@@ -47,6 +47,7 @@ models/
   pi05_model/                纯 PyTorch π0.5 本体
   data/                      LeRobot 数据加载和 transforms
   finetune_new.py            微调入口
+  finetune_thermal.py        热觉感知 π0.5 微调入口
   server_policy.py           WebSocket 推理服务
   configs/configs.py         数据集、模型和训练配置
   thermal_model/
@@ -61,13 +62,13 @@ models/
     data/                    预训练数据读取
     encoder_pretraining/     直接使用 ThermalContactEncoder 的预训练工具
     spatial_pretraining/     空间表示、热场 decoder 和辅助头训练
-    pi05_training/           热觉训练适配（暂未接入）
+    pi05_training/           热觉损失、冻结阶段和训练适配
     configs/                 热觉模型、预训练和 π0.5 配置
     ARCHITECTURE.md          热觉集成设计
 ```
 
-`thermal_model` 目前只是独立归档，不影响 models 的普通 π0.5
-训练、推理或闭环测试。
+普通 π0.5 训练继续使用 `finetune_new.py`，不导入 `thermal_model`。
+热觉感知训练使用 `finetune_thermal.py`。
 
 ## 数据流
 
@@ -380,4 +381,28 @@ cd /home/ca/TTVLA/models
 python finetune_new.py --config_name your_config
 ```
 
-热觉模块暂不接入；当前训练使用普通 π0.5、LeRobot 数据和可选零右腕 mask。
+热觉感知 π0.5：
+
+```bash
+PALIGEMMA_TOKENIZER_PATH=/path/to/paligemma_tokenizer.model \
+python finetune_thermal.py \
+  --config_name thermal_lift_mix_lora
+```
+
+该入口从 LeRobot 数据读取 25×12 热窗口和 Pi0.5 的 8 维 state。
+热觉网络直接学习 ``contact latent + state -> contact token -> spatial token``，
+不使用机器人 URDF、指尖位置、法向或正向运动学。
+
+`thermal_lift_mix_lora` 对应的数据目录、norm stats、LoRA、训练步数和
+基础 Pi0.5 权重路径在 `models/configs/configs.py` 中定义。
+
+如需加载单独的 `ThermalContactEncoder` 预训练权重，在
+`thermal_lift_mix_lora` bundle 中设置：
+
+```python
+"thermal_encoder_weight_path": "/path/to/thermal_encoder.pt",
+```
+
+该文件可以是 encoder 预训练生成的 `{"model": state_dict, ...}`，也可以是
+包含 `contact_encoder.*` 的旧空间预训练 checkpoint；后者只加载接触编码器，
+不会加载与 state-only 模型不兼容的旧几何 builder。

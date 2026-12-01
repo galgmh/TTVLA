@@ -56,6 +56,48 @@ class ContactTokenBuilder(nn.Module):
         return self.mlp(features)
 
 
+class StateContactTokenBuilder(nn.Module):
+    """Build a contact token directly from contact latent and 8-D robot state.
+
+    This path is robot-geometry agnostic: it does not use joint kinematics,
+    fingertip positions, or surface normals. Both state encoding and fusion are
+    learned end-to-end from the Pi0.5 flow-matching objective.
+    """
+
+    def __init__(
+        self,
+        latent_dim: int = 128,
+        state_dim: int = 8,
+        hidden_dim: int = 256,
+    ):
+        super().__init__()
+        self.state_dim = int(state_dim)
+        self.state_encoder = nn.Sequential(
+            nn.LayerNorm(state_dim),
+            nn.Linear(state_dim, hidden_dim),
+            nn.SiLU(),
+            nn.Linear(hidden_dim, hidden_dim),
+        )
+        self.fusion = nn.Sequential(
+            nn.Linear(latent_dim + hidden_dim, hidden_dim),
+            nn.SiLU(),
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+        )
+
+    def forward(
+        self,
+        latent: torch.Tensor,
+        state: torch.Tensor,
+    ) -> torch.Tensor:
+        if state.ndim != 2 or state.shape[1] < self.state_dim:
+            raise ValueError(
+                f"state must be [B,>={self.state_dim}], got {tuple(state.shape)}"
+            )
+        state_features = self.state_encoder(state[..., : self.state_dim])
+        return self.fusion(torch.cat([latent, state_features], dim=-1))
+
+
 class _TransformerLayer(nn.Module):
     """pre-norm 残差注意力 + FFN；self-attention 与 cross-attention 共用。"""
 

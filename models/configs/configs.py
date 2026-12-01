@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,7 @@ from data.data_loader import DataConfig, OptionalKey, RepackTransform
 from finetune_new import TrainConfig
 from pi05_model.config import Pi0Config
 from pi05_model.lora import LoRATrainingConfig
+from thermal_model.config import ThermalPi0Config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -155,9 +157,41 @@ LORA_FINETUNE = dataclasses.replace(
 LIFT_MIX_LORA_TRAIN = dataclasses.replace(
     LORA_FINETUNE,
     exp_name="lift_mix_lora",
-    run_dir="/home/ca/TTVLA/runs",
-    pytorch_weight_path="/home/ca/ckpt",
+    run_dir="/root/autodl-fs/runs",
+    pytorch_weight_path="/root/autodl-fs/openpi/openpi-assets/checkpoints/pi05_base_pytorch",
     wandb_enabled=False,
+)
+
+THERMAL_LIFT_MIX_DATA_CONFIG = dataclasses.replace(
+    DATA_CONFIG,
+    repo_id="local/lift_mix",
+    local_root=str(REPO_ROOT / "datasets/lerobot/lift_mix"),
+    asset_id="lift_mix_norm_stats",
+    norm_stats_dir=str(REPO_ROOT / "assets/lift_mix_norm_stats"),
+    tokenizer_path="/root/autodl-tmp/openpi-cache/big_vision/paligemma_tokenizer.model",
+    thermal_window_size=25,
+    thermal_signal_dim=12,
+)
+
+THERMAL_PI05_CONFIG = ThermalPi0Config(
+    enabled=True,
+    window_size=25,
+    signal_dim=12,
+)
+
+THERMAL_LIFT_MIX_LORA_TRAIN = dataclasses.replace(
+    LORA_FINETUNE,
+    exp_name="thermal_lift_mix_lora",
+    run_dir="/root/autodl-fs/runs",
+    pytorch_weight_path=(
+        "/root/autodl-fs/openpi/openpi-assets/checkpoints/pi05_base_pytorch"
+    ),
+    batch_size=16,
+    num_train_steps=10_000,
+    save_interval=1000,
+    warmup_steps=100,
+    decay_steps=10_000,
+    wandb_enabled=True,
 )
 
 
@@ -240,6 +274,16 @@ ALLCONFIGS = {
         "data_config": LIFT_MIX_DATA_CONFIG,
         "model_config": MODEL_CONFIG,
         "train_config": LIFT_MIX_LORA_TRAIN,
+    },
+    "thermal_lift_mix_lora": {
+        "data_config": THERMAL_LIFT_MIX_DATA_CONFIG,
+        "model_config": MODEL_CONFIG,
+        "train_config": THERMAL_LIFT_MIX_LORA_TRAIN,
+        "thermal_config": THERMAL_PI05_CONFIG,
+        "thermal_stage": None,
+        "thermal_num_heads": 8,
+        "thermal_dropout": 0.0,
+        "thermal_encoder_weight_path": None,
     },
     "libero_object_lora": {
         "data_config": LIBERO_OBJECT_DATA_CONFIG,

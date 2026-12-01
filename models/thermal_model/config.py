@@ -35,7 +35,7 @@ class ThermalPi0Config:
     contact_logvar_min: float = -4.0
     contact_logvar_max: float = 3.0
 
-    # ContactTokenBuilder 的位置编码频带数。
+    # 旧版独立空间预训练的 Fourier 频率数；最终 Thermal-π0.5 不使用。
     field_fourier_bands: int = 6
 
     # ThermalPrefixAdapter：小门控让新增 token 平滑接入预训练 PaliGemma。
